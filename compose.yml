@@ -1,6 +1,6 @@
 services:
   scoring-api:
-    image: redteamsubnet61/rest-scoring-api:4.2.2-261219
+    image: redteamsubnet61/rest-scoring-api:4.2.3-261219
     build:
       context: .
     restart: unless-stopped
