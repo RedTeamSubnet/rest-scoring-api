@@ -30,7 +30,7 @@ from ..config.containers import containers_config
 from ..config.internal_services import internal_services_config
 from ..schema import ComparisonLog, ScoringLog
 from ..commit_context import ReferenceCommit, ScoringCommit, ScoringWorkItem
-from ..result_publisher import ResultPublisher
+from ..core_api import ResultPublisher
 from ..utils import docker as docker_utils
 
 logger = logging.getLogger(__name__)

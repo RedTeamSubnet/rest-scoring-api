@@ -9,8 +9,8 @@ from typing import Any
 
 import requests
 
-from .commit_context import CommitContext
-from .core_api import CoreApiClient
+from ..commit_context import CommitContext
+from .client import CoreApiClient
 
 logger = logging.getLogger(__name__)
 

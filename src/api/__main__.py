@@ -9,14 +9,13 @@ from dotenv import load_dotenv
 from .config.commit import commit_config
 
 from ._base import BaseScoringApi
-from .core_api import CoreApiClient
+from .core_api import CoreApiClient, ResultPublisher
 from .commit_context import (
     CommitContext,
     ReferenceCommit,
     ScoringCommit,
     ScoringWorkItem,
 )
-from .result_publisher import ResultPublisher
 from .router import start_ping_server
 from .challenge.evaluation import Evaluation
 from .utils.challenge_info import prepare_challenge_info
