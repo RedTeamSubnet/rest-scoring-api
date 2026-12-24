@@ -9,7 +9,7 @@ from typing import Any
 
 import requests
 
-from ..commit_context import CommitContext
+from ..models import CommitContext
 from .client import CoreApiClient
 
 logger = logging.getLogger(__name__)

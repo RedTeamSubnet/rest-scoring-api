@@ -10,7 +10,7 @@ from .config.commit import commit_config
 
 from ._base import BaseScoringApi
 from .core_api import CoreApiClient, ResultPublisher
-from .commit_context import (
+from .models import (
     CommitContext,
     ReferenceCommit,
     ScoringCommit,
