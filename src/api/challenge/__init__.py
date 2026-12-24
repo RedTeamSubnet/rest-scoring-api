@@ -1,3 +1,3 @@
-from .main import Controller
+from .evaluation import Evaluation
 
-__all__ = ["Controller"]
+__all__ = ["Evaluation"]

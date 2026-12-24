@@ -18,7 +18,7 @@ from .commit_context import (
 )
 from .result_publisher import ResultPublisher
 from .router import start_ping_server
-from .challenge.main import Controller
+from .challenge.evaluation import Evaluation
 from .utils.challenge_info import prepare_challenge_info
 from .utils.helpers import get_docker_hub_id
 
@@ -285,7 +285,7 @@ class ScoringApi(BaseScoringApi):
                     f"[CORE] Failed to load Docker registry: {traceback.format_exc()}"
                 )
                 docker_info = {}
-            controller = Controller(
+            evaluation = Evaluation(
                 challenge_name=challenge_name,
                 challenge_info=challenge_info,
                 work_item=item,
@@ -293,8 +293,8 @@ class ScoringApi(BaseScoringApi):
                 miners_docker_info=docker_info,
                 result_publisher=self.result_publisher,
             )
-            controller.start_challenge()
-            if controller.failed:
+            evaluation.run()
+            if evaluation.failed:
                 raise RuntimeError("Miner scoring failed")
             if commit.score is None or commit.accepted is None:
                 raise ValueError("Scoring produced no final result")
