@@ -26,10 +26,10 @@ from typing import Any
 
 import requests
 
+from ..models import ReferenceCommit, ScoringCommit, ScoringWorkItem
 from ..config.containers import containers_config
 from ..config.internal_services import internal_services_config
 from ..schema import ComparisonLog, ScoringLog
-from ..models import ReferenceCommit, ScoringCommit, ScoringWorkItem
 from ..core_api import ResultPublisher
 from ..utils import docker as docker_utils
 
@@ -807,15 +807,7 @@ class Evaluation:
     # ------------------------------------------------------------------
 
     def _set_commit_state(self, state: str) -> None:
-        try:
-            self.result_publisher.client.update(
-                f"/commits/{self.context.commit_id}", {"state": state}
-            )
-        except Exception:
-            logger.warning(
-                f"[CONTROLLER] Failed to set commit state to {state}: "
-                f"{traceback.format_exc()}"
-            )
+        self.result_publisher.set_commit_state(self.context.commit_id, state)
 
     def _update_result_with_comparisons(self) -> None:
         logs_by_key = self.miner_commit.comparison_logs

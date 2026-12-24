@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import mimetypes
+import traceback
 from datetime import datetime, timezone
 from typing import Any
 
@@ -152,6 +153,16 @@ class ResultPublisher:
                 "error": None,
             },
         )
+
+    def set_commit_state(self, commit_id: str, state: str) -> None:
+        """Move a commit to a new state. Failures are logged, not raised."""
+        try:
+            self.client.update(f"/commits/{commit_id}", {"state": state})
+        except Exception:
+            logger.warning(
+                f"[PUBLISHER] Failed to set commit {commit_id} to {state}: "
+                f"{traceback.format_exc()}"
+            )
 
     def fail_result(self, context: CommitContext, error: str) -> None:
         self.client.update(
