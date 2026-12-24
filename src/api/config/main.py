@@ -1,14 +1,18 @@
 import os
-from typing import Literal
+from typing import Literal, Type, Tuple
 
 from typing_extensions import Self
 from pydantic import Field, model_validator
-from pydantic_settings import SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
-from redteam_core.config import BaseConfig, ENV_PREFIX_SCORING_API
+ENV_PREFIX_SCORING_API = "RT_SCORING_API_"
 
 
-class ScoringApiMainConfig(BaseConfig):
+class ScoringApiMainConfig(BaseSettings):
     PORT: int = Field(
         default=8000,
         ge=1,
@@ -36,7 +40,19 @@ class ScoringApiMainConfig(BaseConfig):
     CACHE_DIR: str = Field(
         default="/var/lib/rest-scoring-api/cache", description="Cache directory path"
     )
-    model_config = SettingsConfigDict(env_prefix=ENV_PREFIX_SCORING_API)
+    model_config = SettingsConfigDict(env_prefix=ENV_PREFIX_SCORING_API, extra="allow")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: Type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> Tuple[PydanticBaseSettingsSource, ...]:
+        # Same precedence as the former redteam_core BaseConfig.
+        return dotenv_settings, env_settings, init_settings, file_secret_settings
 
     @model_validator(mode="after")
     def validate_cache_dir(self) -> Self:

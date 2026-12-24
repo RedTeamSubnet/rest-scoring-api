@@ -6,7 +6,7 @@ import traceback
 import logging
 from dotenv import load_dotenv
 
-from redteam_core.config import constants
+from .config.commit import commit_config
 
 from ._base import BaseScoringApi
 from .core_api import CoreApiClient
@@ -338,7 +338,7 @@ class ScoringApi(BaseScoringApi):
 
     def _transition_committed_to_queued(self) -> None:
         """Transition COMMITTED commits to QUEUED after the cooldown period."""
-        cooldown = constants.COMMIT_COOLDOWN
+        cooldown = commit_config.COMMIT_COOLDOWN
         now = datetime.datetime.now(datetime.timezone.utc)
         queued_commits = []
         for core_commit in self.core_api.list_commits(state="COMMITTED"):

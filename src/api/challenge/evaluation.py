@@ -25,9 +25,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import requests
-from redteam_core.config.main import constants
-from redteam_core.validator.models import ComparisonLog, ScoringLog
 
+from ..config.containers import containers_config
+from ..config.internal_services import internal_services_config
+from ..schema import ComparisonLog, ScoringLog
 from ..commit_context import ReferenceCommit, ScoringCommit, ScoringWorkItem
 from ..result_publisher import ResultPublisher
 from ..utils import docker as docker_utils
@@ -181,7 +182,7 @@ class Evaluation:
             client=self.docker_client,
             image=self.challenge_info["challenge_image"],
             detach=True,
-            ports={f"{constants.CHALLENGE_DOCKER_PORT}/tcp": constants.CHALLENGE_DOCKER_PORT},
+            ports={f"{containers_config.CHALLENGE_DOCKER_PORT}/tcp": containers_config.CHALLENGE_DOCKER_PORT},
             **self.challenge_info.get("challenge_container_run_kwargs", {}),
         )
         logger.info(
@@ -190,7 +191,7 @@ class Evaluation:
         protocol, ssl_verify = self._check_protocol(is_challenger=True)
         docker_utils.check_container_alive(
             container=self.challenge_container,
-            health_port=constants.CHALLENGE_DOCKER_PORT,
+            health_port=containers_config.CHALLENGE_DOCKER_PORT,
             protocol=protocol,
             ssl_verify=ssl_verify,
         )
@@ -203,7 +204,7 @@ class Evaluation:
 
         docker_utils.remove_container_by_port(
             client=self.docker_client,
-            port=constants.MINER_DOCKER_PORT,
+            port=containers_config.MINER_DOCKER_PORT,
         )
         logger.info(
             f"[CONTROLLER] Running miner {commit.miner_uid} - {commit.docker_hub_id}"
@@ -228,7 +229,7 @@ class Evaluation:
         protocol, ssl_verify = self._check_protocol(is_challenger=False)
         docker_utils.check_container_alive(
             container=miner_container,
-            health_port=constants.MINER_DOCKER_PORT,
+            health_port=containers_config.MINER_DOCKER_PORT,
             protocol=protocol,
             ssl_verify=ssl_verify,
             timeout=self.challenge_info.get("docker_run_timeout", 600),
@@ -239,7 +240,7 @@ class Evaluation:
     def _cleanup(self) -> None:
         docker_utils.remove_container_by_port(
             client=self.docker_client,
-            port=constants.MINER_DOCKER_PORT,
+            port=containers_config.MINER_DOCKER_PORT,
         )
         docker_utils.clean_docker_resources(
             client=self.docker_client,
@@ -275,7 +276,7 @@ class Evaluation:
         try:
             protocol, ssl_verify = self._check_protocol(is_challenger=False)
             response = requests.post(
-                f"{protocol}://{self.miner_ip}:{constants.MINER_DOCKER_PORT}/solve",
+                f"{protocol}://{self.miner_ip}:{containers_config.MINER_DOCKER_PORT}/solve",
                 timeout=self.challenge_info.get("challenge_solve_timeout", 60),
                 verify=ssl_verify,
                 json={},
@@ -342,7 +343,7 @@ class Evaluation:
             return ValidationOutput({"is_valid": False, "reason": "Missing script output"})
 
         try:
-            base_url = str(constants.INTERNAL_SERVICES.API_URL).rstrip("/")
+            base_url = str(internal_services_config.API_URL).rstrip("/")
             challenge_type = self.challenge_info.get("challenge_type", "default")
             response = requests.post(
                 f"{base_url}/check/challenge/{challenge_type}/",
@@ -431,7 +432,7 @@ class Evaluation:
                 if reference.miner_uid == commit.miner_uid:
                     continue
                 response = requests.post(
-                    f"{constants.INTERNAL_SERVICES.API_URL}/compare/all",
+                    f"{internal_services_config.API_URL}/compare/all",
                     json={
                         "challenge_type": self.challenge_info.get("challenge_type", None),
                         "miner_script": miner_files,
@@ -541,7 +542,7 @@ class Evaluation:
         }
         try:
             response = requests.post(
-                f"{constants.INTERNAL_SERVICES.API_URL}/compare",
+                f"{internal_services_config.API_URL}/compare",
                 timeout=self._compare_timeout(),
                 verify=False,  # nosec
                 json=payload,
@@ -579,7 +580,7 @@ class Evaluation:
                 "identifier": identifier,
                 "user_id": commit.docker_hub_id,
             }
-            base_url = str(constants.INTERNAL_SERVICES.API_URL).rstrip("/")
+            base_url = str(internal_services_config.API_URL).rstrip("/")
             response = requests.post(
                 f"{base_url}/compare/baseline-scripts",
                 timeout=self._compare_timeout(default=240),
@@ -699,7 +700,7 @@ class Evaluation:
         }
         try:
             response = requests.post(
-                f"{constants.INTERNAL_SERVICES.API_URL}/compare/same-score",
+                f"{internal_services_config.API_URL}/compare/same-score",
                 timeout=self._compare_timeout(),
                 verify=False,  # nosec
                 json=payload,
@@ -768,7 +769,7 @@ class Evaluation:
         protocol, ssl_verify = self._check_protocol(is_challenger=True)
         try:
             response = requests.post(
-                f"{protocol}://localhost:{constants.CHALLENGE_DOCKER_PORT}/score",
+                f"{protocol}://localhost:{containers_config.CHALLENGE_DOCKER_PORT}/score",
                 verify=ssl_verify,
                 json=miner_output,
                 headers=self.challenge_info.get("scoring_headers", {}),
@@ -852,7 +853,7 @@ class Evaluation:
     def _internal_headers() -> dict:
         return {
             "Content-Type": "application/json",
-            "X-API-KEY": constants.INTERNAL_SERVICES.API_KEY,
+            "X-API-KEY": internal_services_config.API_KEY,
         }
 
     @staticmethod
@@ -882,7 +883,7 @@ class Evaluation:
 
     def _challenge_data(self, path: str, headers: dict | None = None) -> dict:
         protocol, ssl_verify = self._check_protocol(is_challenger=True)
-        url = f"{protocol}://localhost:{constants.CHALLENGE_DOCKER_PORT}/{path.lstrip('/')}"
+        url = f"{protocol}://localhost:{containers_config.CHALLENGE_DOCKER_PORT}/{path.lstrip('/')}"
         try:
             response = requests.get(url, timeout=5, verify=ssl_verify, headers=headers or {})
             response.raise_for_status()
