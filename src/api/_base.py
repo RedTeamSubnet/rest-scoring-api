@@ -26,7 +26,7 @@ class BaseScoringApi(ABC):
         logging.getLogger().setLevel(level)
         logger.info(
             "Starting scoring API: core=%s port=%s poll_interval=%ss",
-            self.scoring_api_config.CORE_API_URL,
+            self.scoring_api_config.CORE_API.URL,
             self.scoring_api_config.PORT,
             self.scoring_api_config.POLL_INTERVAL,
         )

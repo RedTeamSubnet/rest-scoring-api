@@ -13,9 +13,9 @@ class CoreApiClient:
 
     def __init__(self, base_url: str, api_key: str, *, timeout: float = 30.0):
         if not base_url:
-            raise ValueError("RT_SCORING_API_CORE_API_URL must be configured")
+            raise ValueError("RT_CORE_API_URL must be configured")
         if not api_key:
-            raise ValueError("RT_SCORING_API_CORE_API_KEY must be configured")
+            raise ValueError("RT_CORE_API_KEY must be configured")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.session = requests.Session()

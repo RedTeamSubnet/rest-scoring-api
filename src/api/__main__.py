@@ -32,8 +32,8 @@ class ScoringApi(BaseScoringApi):
     def __init__(self):
         super().__init__()
         self.core_api = CoreApiClient(
-            base_url=self.scoring_api_config.CORE_API_URL,
-            api_key=self.scoring_api_config.CORE_API_KEY,
+            base_url=self.scoring_api_config.CORE_API.URL,
+            api_key=self.scoring_api_config.CORE_API.KEY,
         )
         self.result_publisher = ResultPublisher(self.core_api)
         self.active_challenges: dict = {}

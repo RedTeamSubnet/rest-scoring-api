@@ -8,6 +8,7 @@ from pydantic_settings import (
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
+from .core_api import CoreApiConfig
 
 ENV_PREFIX_SCORING_API = "RT_SCORING_API_"
 
@@ -19,14 +20,9 @@ class ScoringApiMainConfig(BaseSettings):
         le=65535,
         description="Port used by the scoring API health server",
     )
-    CORE_API_URL: str = Field(
-        default="",
-        description="Base URL for rest-core-api submission reads",
-    )
-    CORE_API_KEY: str = Field(
-        default="",
-        description="X-API-KEY used for rest-core-api requests",
-        repr=False,
+    CORE_API: CoreApiConfig = Field(
+        default_factory=CoreApiConfig,
+        description="Configuration for rest-core-api connection",
     )
     POLL_INTERVAL: int = Field(
         default=1200,

@@ -11,8 +11,8 @@ services:
       TZ: ${TZ:-UTC}
       RT_SCORING_API_PORT: ${RT_SCORING_API_PORT:-8090}
       RT_SCORING_API_POLL_INTERVAL: ${RT_SCORING_API_POLL_INTERVAL:-1200}
-      RT_SCORING_API_CORE_API_URL: ${RT_SCORING_API_CORE_API_URL:-http://localhost:8000/api/v1}
-      RT_SCORING_API_CORE_API_KEY: ${RT_SCORING_API_CORE_API_KEY}
+      RT_CORE_API_URL: ${RT_CORE_API_URL:-http://localhost:8000/api/v1}
+      RT_CORE_API_KEY: ${RT_CORE_API_KEY}
     env_file:
       - path: .env
         required: false

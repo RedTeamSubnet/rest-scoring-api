@@ -92,8 +92,8 @@ The scoring API server maintains several important state variables:
 ### Running the Server
 
 ```bash
-RT_SCORING_API_CORE_API_URL=http://localhost:8000/api/v1 \
-RT_SCORING_API_CORE_API_KEY=replace-me \
+RT_CORE_API_URL=http://localhost:8000/api/v1 \
+RT_CORE_API_KEY=replace-me \
 RT_SCORING_API_PORT=47920 \
 RT_SCORING_API_POLL_INTERVAL=1200 \
 python -u -m src.api
