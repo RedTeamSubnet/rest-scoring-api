@@ -6,13 +6,11 @@ comparison, so results are stored against a dummy commit per challenge.
 
 from __future__ import annotations
 
-import logging
 
+from ...logger import logger
 from ...schema import ComparisonLog
 from .. import internal_client
 from ..context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 def compare_with_baseline(ctx: EvaluationContext) -> None:

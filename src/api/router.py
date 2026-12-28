@@ -1,9 +1,9 @@
 import os
 import uvicorn
 from fastapi import FastAPI
-import logging
 
-logger = logging.getLogger()
+from .logger import logger
+
 app = FastAPI()
 
 
@@ -14,4 +14,6 @@ def ping():
 
 def start_ping_server(port: int = 8000):
     logger.info(f"Starting ping server on port {port}")
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
+    # Uvicorn must not install its own handlers: our logger intercepts its records
+    # and the logger middleware writes the access log.
+    uvicorn.run(app, host="0.0.0.0", port=port, log_config=None, access_log=False)

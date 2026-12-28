@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
 
+from ..logger import logger
 from ..schema import ComparisonLog
 from . import internal_client
 from .context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)

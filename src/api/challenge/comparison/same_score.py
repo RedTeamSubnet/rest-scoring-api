@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 
+from ...logger import logger
 from ...models import ReferenceCommit
 from ...schema import ComparisonLog, ScoringLog
 from .. import internal_client
 from ..context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 def compare_same_score(ctx: EvaluationContext) -> None:

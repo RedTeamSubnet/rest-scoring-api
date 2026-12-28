@@ -3,12 +3,12 @@ import datetime
 import threading
 import traceback
 
-import logging
 from dotenv import load_dotenv
 
 from .config.commit import commit_config
 
 from ._base import BaseScoringApi
+from .logger import logger
 from .core_api import CoreApiClient, ResultPublisher
 from .models import (
     CommitContext,
@@ -20,8 +20,6 @@ from .router import start_ping_server
 from .challenge.evaluation import Evaluation
 from .utils.challenge_info import prepare_challenge_info
 from .utils.helpers import get_docker_hub_id
-
-logger = logging.getLogger(__name__)
 
 load_dotenv(".env", override=True)
 

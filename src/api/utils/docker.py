@@ -5,13 +5,12 @@ import re
 import subprocess
 import time
 
-import logging
 import docker
 import docker.models.containers
 import docker.types
 import requests
 
-logger = logging.getLogger(__name__)
+from ..logger import logger
 
 
 def run_container(
@@ -278,9 +277,7 @@ def is_image_digest_format_valid(image: str) -> bool:
     """
     digest_pattern = r".+@sha256:[a-fA-F0-9]{64}$"
     if not re.match(digest_pattern, image):
-        logger.error(
-            f"Invalid image format: {image}. Must include a SHA256 digest."
-        )
+        logger.error(f"Invalid image format: {image}. Must include a SHA256 digest.")
         return False
     return True
 

@@ -1,13 +1,9 @@
 """Helpers for preparing challenge configuration received from rest-core."""
 
-import json
 import os
 import re
 from copy import deepcopy
 from typing import Any
-from logging import getLogger
-
-logger = getLogger(__name__)
 
 _ENV_RE = re.compile(r"\$\{(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?::-(?P<default>[^}]*))?\}")
 

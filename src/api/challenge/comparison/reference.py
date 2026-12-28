@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
+from ...logger import logger
 from ...models import ReferenceCommit
 from ...schema import ComparisonLog
 from .. import internal_client
 from ..context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 def compare_with_references(ctx: EvaluationContext) -> bool:

@@ -6,14 +6,12 @@ containers an evaluation needs and when.
 
 from __future__ import annotations
 
-import logging
 import time
 
 from ..config.containers import containers_config
+from ..logger import logger
 from ..utils import docker as docker_utils
 from .context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 class EvaluationContainers:

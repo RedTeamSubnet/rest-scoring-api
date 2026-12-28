@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 
 import requests
 
 from ..config.containers import containers_config
+from ..logger import logger
 from ..schema import ScoringLog
 from .context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 def collect_submission(ctx: EvaluationContext) -> None:

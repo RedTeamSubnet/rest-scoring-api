@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 
+from ...logger import logger
 from .. import internal_client
 from ..context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 # At or above this similarity the detailed comparisons are skipped.
 HIGH_COMPARISON_SKIP_THRESHOLD = 0.6

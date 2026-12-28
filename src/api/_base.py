@@ -3,11 +3,9 @@ import time
 import traceback
 from abc import ABC, abstractmethod
 
-import logging
-
 from .config import ScoringApiMainConfig
-
-logger = logging.getLogger(__name__)
+from .logger import logger, setup_logger
+from .router import app
 
 
 class BaseScoringApi(ABC):
@@ -17,18 +15,11 @@ class BaseScoringApi(ABC):
         self.forward_thread: threading.Thread | None = None
 
     def setup_logging(self) -> None:
-        log_level = self.scoring_api_config.LOGGING_LEVEL.upper()
-        level = logging.DEBUG if log_level == "TRACE" else getattr(logging, log_level)
-        logging.basicConfig(
-            level=level,
-            format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-        )
-        logging.getLogger().setLevel(level)
+        setup_logger(app=app, level=self.scoring_api_config.LOGGING_LEVEL)
         logger.info(
-            "Starting scoring API: core=%s port=%s poll_interval=%ss",
-            self.scoring_api_config.CORE_API.URL,
-            self.scoring_api_config.PORT,
-            self.scoring_api_config.POLL_INTERVAL,
+            f"Starting scoring API: core={self.scoring_api_config.CORE_API.URL} "
+            f"port={self.scoring_api_config.PORT} "
+            f"poll_interval={self.scoring_api_config.POLL_INTERVAL}s"
         )
 
     def run(self) -> None:
@@ -51,7 +42,7 @@ class BaseScoringApi(ABC):
             start_time = time.time()
             self.forward()
             elapsed = time.time() - start_time
-            logger.info("Forward completed in %.2f seconds", elapsed)
+            logger.info(f"Forward completed in {elapsed:.2f} seconds")
         except Exception:
             logger.error(f"Forward error: {traceback.format_exc()}")
 

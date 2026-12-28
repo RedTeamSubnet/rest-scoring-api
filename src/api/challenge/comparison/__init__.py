@@ -6,18 +6,16 @@ runs later, once the submission has a score.
 
 from __future__ import annotations
 
-import logging
 import traceback
 from typing import Any
 
+from ...logger import logger
 from ...schema import ComparisonLog
 from ..context import EvaluationContext
 from .baseline import compare_with_baseline
 from .gate import HIGH_COMPARISON_SKIP_THRESHOLD, check_comparison_score
 from .reference import compare_with_references
 from .same_score import compare_same_score
-
-logger = logging.getLogger(__name__)
 
 
 def compare(ctx: EvaluationContext) -> None:

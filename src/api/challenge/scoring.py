@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import os
 
 import requests
 
 from ..config.containers import containers_config
+from ..logger import logger
 from .context import EvaluationContext
-
-logger = logging.getLogger(__name__)
 
 
 def score(ctx: EvaluationContext) -> None:

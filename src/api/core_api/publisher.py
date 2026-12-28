@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import logging
 import mimetypes
 import traceback
 from datetime import datetime, timezone
@@ -10,10 +9,9 @@ from typing import Any
 
 import requests
 
+from ..logger import logger
 from ..models import CommitContext
 from .client import CoreApiClient
-
-logger = logging.getLogger(__name__)
 
 _BASELINE_NOTE = "baseline-dummy"
 _BASELINE_CIPHER_PREFIX = "baseline-dummy-"
@@ -35,9 +33,7 @@ class ResultPublisher:
         if cached:
             return cached
 
-        for commit in self.client.list_commits(
-            challenge_id=challenge_id, state="DONE"
-        ):
+        for commit in self.client.list_commits(challenge_id=challenge_id, state="DONE"):
             if commit.get("note") == _BASELINE_NOTE:
                 commit_id = commit.get("id")
                 if isinstance(commit_id, str):
@@ -73,9 +69,7 @@ class ResultPublisher:
         self._baseline_commit_cache[challenge_id] = baseline_id
         return baseline_id
 
-    def update_result_meta(
-        self, context: CommitContext, meta: dict[str, Any]
-    ) -> None:
+    def update_result_meta(self, context: CommitContext, meta: dict[str, Any]) -> None:
         """Update commit_result meta with comparison/scoring data."""
         self.client.update(
             f"/commit-results/{context.commit_result_id}",
