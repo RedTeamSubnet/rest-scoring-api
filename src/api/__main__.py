@@ -375,12 +375,15 @@ class ScoringApi(BaseScoringApi):
                 challenge_name = challenge_names.get(core_commit.get("challenge_id"))
                 if challenge_name is None:
                     continue
-                try:
-                    item = self._prepare_work_item(core_commit, challenge_name)
-                    if item is not None:
-                        self._score_work_item(item, challenge_name)
-                except Exception:
-                    logger.exception("Commit processing failed")
+                # Every log line below, in any module, carries the commit ID.
+                with logger.contextualize(commit_id=core_commit.get("id")):
+                    try:
+                        item = self._prepare_work_item(core_commit, challenge_name)
+                        if item is not None:
+                            with logger.contextualize(miner_uid=item.commit.miner_uid):
+                                self._score_work_item(item, challenge_name)
+                    except Exception:
+                        logger.exception("Commit processing failed")
         except Exception:
             logger.exception("Forward failed")
 
