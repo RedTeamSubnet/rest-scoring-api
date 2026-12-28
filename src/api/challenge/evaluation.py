@@ -14,7 +14,6 @@ Start reading at ``Evaluation._run_stages``. Each stage has its own module:
 
 from __future__ import annotations
 
-import traceback
 
 from ..core_api import ResultPublisher
 from ..logger import logger
@@ -89,11 +88,9 @@ class Evaluation:
     def _record_failure(self, exc: Exception) -> None:
         self.failed = True
         commit = self.ctx.miner_commit
-        logger.error(
-            f"Error while processing miner {commit.miner_uid} - "
-            f"{commit.miner_hotkey}: {exc}"
+        logger.exception(
+            f"Error while processing miner {commit.miner_uid} - {commit.miner_hotkey}"
         )
-        logger.error(traceback.format_exc())
         if not commit.scoring_logs:
             commit.scoring_logs.append(
                 ScoringLog(miner_input=None, miner_output=None, score=0, error=str(exc))

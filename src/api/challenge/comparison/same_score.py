@@ -15,7 +15,7 @@ def compare_same_score(ctx: EvaluationContext) -> None:
     commit = ctx.miner_commit
     if not commit.scoring_logs:
         logger.warning(
-            f"[CONTROLLER] No scoring logs for {commit.miner_hotkey}; "
+            f"No scoring logs for {commit.miner_hotkey}; "
             "skipping same score comparison."
         )
         return
@@ -29,7 +29,7 @@ def compare_same_score(ctx: EvaluationContext) -> None:
     ]
     if not in_range:
         logger.info(
-            f"[CONTROLLER] No reference commits in score range for "
+            f"No reference commits in score range for "
             f"{commit.miner_hotkey}; skipping same score comparison."
         )
         return
@@ -52,7 +52,7 @@ def _compare_same_score_pair(
         and similarity < ctx.max_self_comparison_score
     ):
         logger.info(
-            f"[CONTROLLER] Skipping same-score self-comparison for {commit.miner_hotkey}: "
+            f"Skipping same-score self-comparison for {commit.miner_hotkey}: "
             f"similarity {similarity} below {ctx.max_self_comparison_score}."
         )
         return

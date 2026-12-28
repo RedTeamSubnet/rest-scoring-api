@@ -33,9 +33,7 @@ def compare_with_baseline(ctx: EvaluationContext) -> None:
         )
         data = response.json().get("data", {})
         if not data:
-            logger.warning(
-                f"[CONTROLLER] No baseline comparison data for {commit.miner_hotkey}."
-            )
+            logger.warning(f"No baseline comparison data for {commit.miner_hotkey}.")
             return
         _store_baseline_results(ctx, data, miner_output)
     except Exception as exc:

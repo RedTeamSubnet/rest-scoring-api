@@ -6,7 +6,6 @@ runs later, once the submission has a score.
 
 from __future__ import annotations
 
-import traceback
 from typing import Any
 
 from ...logger import logger
@@ -24,7 +23,7 @@ def compare(ctx: EvaluationContext) -> None:
     max_score = check_comparison_score(ctx)
     if max_score >= HIGH_COMPARISON_SKIP_THRESHOLD:
         logger.info(
-            f"[CONTROLLER] Miner {commit.miner_hotkey} has high comparison score "
+            f"Miner {commit.miner_hotkey} has high comparison score "
             f"{max_score}, skipping reference comparison."
         )
         commit.comparison_logs = {
@@ -60,9 +59,8 @@ def store_comparison_summary(ctx: EvaluationContext) -> None:
             ctx.commit_context, {"comparisons": summary}
         )
     except Exception:
-        logger.warning(
-            f"[CONTROLLER] Failed to update commit_result with comparison data: "
-            f"{traceback.format_exc()}"
+        logger.opt(exception=True).warning(
+            "Failed to update commit_result with comparison data"
         )
 
 

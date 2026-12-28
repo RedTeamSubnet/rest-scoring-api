@@ -1,7 +1,6 @@
 import base64
 import datetime
 import threading
-import traceback
 
 from dotenv import load_dotenv
 
@@ -62,7 +61,7 @@ class ScoringApi(BaseScoringApi):
                 and isinstance(spec, dict)
             ):
                 logger.warning(
-                    "[CORE] Skipping active challenge with missing ID, name, or config spec"
+                    "Skipping active challenge with missing ID, name, or config spec"
                 )
                 continue
 
@@ -87,13 +86,11 @@ class ScoringApi(BaseScoringApi):
             if not isinstance(uid, int) or not isinstance(hotkey, str):
                 raise ValueError("neuron is missing UID or hotkey")
             if neuron.get("deregistered_at") is not None:
-                logger.info(f"[CORE] Skipping deregistered miner {uid}/{hotkey}")
+                logger.info(f"Skipping deregistered miner {uid}/{hotkey}")
                 return None
             return uid, hotkey
         except Exception:
-            logger.error(
-                f"[CORE] Failed to resolve commit miner: {traceback.format_exc()}"
-            )
+            logger.exception("Failed to resolve commit miner")
             return None
 
     def _accepted_core_commits(
@@ -144,10 +141,7 @@ class ScoringApi(BaseScoringApi):
                 if not commit_files:
                     continue
             except Exception:
-                logger.error(
-                    f"[CORE] Failed to fetch files for reference {commit_id}: "
-                    f"{traceback.format_exc()}"
-                )
+                logger.exception(f"Failed to fetch files for reference {commit_id}")
                 continue
             miner_id = core_commit.get("miner_id")
             if not isinstance(miner_id, str):
@@ -169,10 +163,7 @@ class ScoringApi(BaseScoringApi):
                     )
                 )
             except Exception:
-                logger.error(
-                    f"[CORE] Failed to resolve reference {commit_id}: "
-                    f"{traceback.format_exc()}"
-                )
+                logger.exception(f"Failed to resolve reference {commit_id}")
         return accepted
 
     def _docker_info_for(self, miner_id: str, miner_uid: int) -> dict[str, dict]:
@@ -194,14 +185,20 @@ class ScoringApi(BaseScoringApi):
         }
 
     def _reconcile_result(self, result: dict, commit_id: str) -> None:
+        """Restore the commit state from a result that already exists. No rescoring."""
         status = result.get("status")
+        if status in {"ACCEPTED", "REJECTED", "FAILED"}:
+            logger.warning(
+                f"Commit {commit_id} already has a {status} result, so it is not "
+                "scored again. Delete the result to rescore it."
+            )
         if status in {"ACCEPTED", "REJECTED"}:
             self.core_api.update(f"/commits/{commit_id}", {"state": "DONE"})
         elif status == "FAILED":
             self.core_api.update(f"/commits/{commit_id}", {"state": "FAILED"})
         else:
             logger.info(
-                f"[CORE] Commit {commit_id} already has result status {status}; skipping"
+                f"Commit {commit_id} already has result status {status}; skipping"
             )
 
     def _prepare_work_item(
@@ -223,9 +220,7 @@ class ScoringApi(BaseScoringApi):
         cipher_commit = core_commit.get("cipher_commit")
         docker_hub_id = get_docker_hub_id(core_commit.get("plain_commit"))
         if not isinstance(cipher_commit, str) or not docker_hub_id:
-            logger.warning(
-                "[CORE] Skipping commit missing ciphertext or revealed Docker ID"
-            )
+            logger.warning("Skipping commit missing ciphertext or revealed Docker ID")
             return None
         identity = self._registered_miner(miner_id)
         if identity is None:
@@ -267,9 +262,8 @@ class ScoringApi(BaseScoringApi):
                 f"/commits/{item.context.commit_id}", {"state": "VALIDATING"}
             )
         except Exception:
-            logger.warning(
-                f"[CORE] Failed to set commit {item.context.commit_id} to VALIDATING: "
-                f"{traceback.format_exc()}"
+            logger.opt(exception=True).warning(
+                f"Failed to set commit {item.context.commit_id} to VALIDATING"
             )
         try:
             references = self._accepted_core_commits(item.context.challenge_id)
@@ -278,9 +272,7 @@ class ScoringApi(BaseScoringApi):
                     item.context.miner_id, commit.miner_uid
                 )
             except Exception:
-                logger.error(
-                    f"[CORE] Failed to load Docker registry: {traceback.format_exc()}"
-                )
+                logger.exception("Failed to load Docker registry")
                 docker_info = {}
             evaluation = Evaluation(
                 challenge_name=challenge_name,
@@ -296,7 +288,7 @@ class ScoringApi(BaseScoringApi):
             if commit.score is None or commit.accepted is None:
                 raise ValueError("Scoring produced no final result")
         except Exception as exc:
-            logger.error(f"[CORE] Scoring failed: {traceback.format_exc()}")
+            logger.exception("Scoring failed")
             self._fail_work_item(item, str(exc))
             return
 
@@ -309,7 +301,7 @@ class ScoringApi(BaseScoringApi):
                 penalty=commit.penalty or 0.0,
             )
         except Exception as exc:
-            logger.error(f"[CORE] Failed to publish result: {traceback.format_exc()}")
+            logger.exception("Failed to publish result")
             self._fail_work_item(item, str(exc))
             return
         try:
@@ -317,21 +309,25 @@ class ScoringApi(BaseScoringApi):
                 f"/commits/{item.context.commit_id}", {"state": "DONE"}
             )
         except Exception:
-            logger.error(f"[CORE] Failed to finalize commit: {traceback.format_exc()}")
+            logger.exception("Failed to finalize commit")
+            return
+        summary = f"score={commit.score:.4f} penalty={commit.penalty or 0.0:.4f}"
+        if commit.accepted:
+            logger.success(f"Commit {item.context.commit_id} accepted: {summary}")
+        else:
+            logger.warning(f"Commit {item.context.commit_id} rejected: {summary}")
 
     def _fail_work_item(self, item: ScoringWorkItem, error: str) -> None:
         try:
             self.result_publisher.fail_result(item.context, error)
         except Exception:
-            logger.error(f"[CORE] Failed to publish error: {traceback.format_exc()}")
+            logger.exception("Failed to publish error")
         try:
             self.core_api.update(
                 f"/commits/{item.context.commit_id}", {"state": "FAILED"}
             )
         except Exception:
-            logger.error(
-                f"[CORE] Failed to mark commit FAILED: {traceback.format_exc()}"
-            )
+            logger.exception("Failed to mark commit FAILED")
 
     def _transition_committed_to_queued(self) -> None:
         """Transition COMMITTED commits to QUEUED after the cooldown period."""
@@ -349,7 +345,7 @@ class ScoringApi(BaseScoringApi):
                 )
             except ValueError:
                 logger.warning(
-                    f"[CORE] Commit {commit_id} has unparseable committed_at: "
+                    f"Commit {commit_id} has unparseable committed_at: "
                     f"{committed_at_str}"
                 )
                 continue
@@ -361,15 +357,12 @@ class ScoringApi(BaseScoringApi):
             try:
                 self.core_api.update(f"/commits/{commit_id}", {"state": "QUEUED"})
                 logger.info(
-                    f"[CORE] Commit {commit_id} transitioned COMMITTED -> QUEUED "
+                    f"Commit {commit_id} transitioned COMMITTED -> QUEUED "
                     f"(elapsed {int(elapsed)}s > cooldown {cooldown}s)"
                 )
                 queued_commits.append(core_commit)
             except Exception:
-                logger.error(
-                    f"[CORE] Failed to transition commit {commit_id} to QUEUED: "
-                    f"{traceback.format_exc()}"
-                )
+                logger.exception(f"Failed to transition commit {commit_id} to QUEUED")
 
     def forward(self) -> None:
         """Score queued commits sequentially; rest-core result status tracks progress."""
@@ -387,11 +380,9 @@ class ScoringApi(BaseScoringApi):
                     if item is not None:
                         self._score_work_item(item, challenge_name)
                 except Exception:
-                    logger.error(
-                        f"[CORE] Commit processing failed: {traceback.format_exc()}"
-                    )
+                    logger.exception("Commit processing failed")
         except Exception:
-            logger.error(f"[CORE] Forward failed: {traceback.format_exc()}")
+            logger.exception("Forward failed")
 
 
 if __name__ == "__main__":

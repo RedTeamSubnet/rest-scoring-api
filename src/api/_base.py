@@ -1,6 +1,5 @@
 import threading
 import time
-import traceback
 from abc import ABC, abstractmethod
 
 from .config import ScoringApiMainConfig
@@ -44,7 +43,7 @@ class BaseScoringApi(ABC):
             elapsed = time.time() - start_time
             logger.info(f"Forward completed in {elapsed:.2f} seconds")
         except Exception:
-            logger.error(f"Forward error: {traceback.format_exc()}")
+            logger.exception("Forward error")
 
     @abstractmethod
     def forward(self) -> None:

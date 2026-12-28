@@ -22,7 +22,7 @@ def score(ctx: EvaluationContext) -> None:
         or highest_similarity == 0.0
     ):
         logger.info(
-            f"[CONTROLLER] Skipping scoring for {commit.miner_hotkey} "
+            f"Skipping scoring for {commit.miner_hotkey} "
             f"due to comparison score: {highest_similarity}"
         )
         scoring_log.score = 0.0
@@ -90,7 +90,7 @@ def _challenge_data(
         response.raise_for_status()
         return response.json() if response.content else {}
     except Exception as exc:
-        logger.error(f"[CONTROLLER] Unable to fetch {path}: {exc}")
+        logger.error(f"Unable to fetch {path}: {exc}")
         return {}
 
 

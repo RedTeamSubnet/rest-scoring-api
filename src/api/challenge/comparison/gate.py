@@ -45,7 +45,7 @@ def check_comparison_score(ctx: EvaluationContext) -> float:
             f"Max comparison score for miner {commit.miner_hotkey}: {max_score}"
         )
     except Exception as exc:
-        logger.error(f"[CONTROLLER] Error while checking comparison score: {exc}")
+        logger.error(f"Error while checking comparison score: {exc}")
 
     for target_commit_id, result in comparisons:
         ctx.result_publisher.publish_comparison(

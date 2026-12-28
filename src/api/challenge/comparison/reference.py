@@ -23,7 +23,7 @@ def _compare_with_reference(ctx: EvaluationContext, reference: ReferenceCommit) 
     """Returns True when similarity is high enough to stop further comparisons."""
     commit = ctx.miner_commit
     key = ctx.unique_commit_key(reference)
-    logger.info(f"[CONTROLLER] Running comparison with reference commit {key}")
+    logger.info(f"Running comparison with reference commit {key}")
     commit.comparison_logs.setdefault(key, [])
 
     if (
@@ -32,7 +32,7 @@ def _compare_with_reference(ctx: EvaluationContext, reference: ReferenceCommit) 
         or commit.scoring_logs[0].miner_output is None
     ):
         logger.warning(
-            f"[CONTROLLER] Skipping comparison with {reference.commit_id} "
+            f"Skipping comparison with {reference.commit_id} "
             "because files or miner output are missing."
         )
         return False
@@ -54,7 +54,7 @@ def _compare_with_reference(ctx: EvaluationContext, reference: ReferenceCommit) 
         and similarity < ctx.max_self_comparison_score
     ):
         logger.warning(
-            f"[CONTROLLER] Skipping self-comparison for {commit.miner_hotkey} "
+            f"Skipping self-comparison for {commit.miner_hotkey} "
             f"with {reference.miner_hotkey} due to low similarity score {similarity}"
         )
         commit.comparison_logs.pop(key, None)
@@ -77,13 +77,13 @@ def _compare_with_reference(ctx: EvaluationContext, reference: ReferenceCommit) 
     )
     if similarity > min_acceptable:
         logger.warning(
-            "[CONTROLLER] Stopping comparison: similarity threshold reached, "
+            "Stopping comparison: similarity threshold reached, "
             f"similarity score {similarity}"
         )
         return True
 
     if key in commit.comparison_logs and not commit.comparison_logs[key]:
-        logger.info(f"[CONTROLLER] Removing empty comparison logs for {key}.")
+        logger.info(f"Removing empty comparison logs for {key}.")
         del commit.comparison_logs[key]
     return False
 

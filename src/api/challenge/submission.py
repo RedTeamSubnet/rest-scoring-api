@@ -49,8 +49,7 @@ def _record_scoring_log(
     commit = ctx.miner_commit
     if miner_output is None or error_message:
         logger.warning(
-            f"[CONTROLLER] Miner {commit.miner_hotkey} failed to produce output: "
-            f"{error_message}"
+            f"Miner {commit.miner_hotkey} failed to produce output: " f"{error_message}"
         )
         commit.scoring_logs.insert(
             0,

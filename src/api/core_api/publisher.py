@@ -3,7 +3,6 @@
 import hashlib
 import json
 import mimetypes
-import traceback
 from datetime import datetime, timezone
 from typing import Any
 
@@ -153,9 +152,8 @@ class ResultPublisher:
         try:
             self.client.update(f"/commits/{commit_id}", {"state": state})
         except Exception:
-            logger.warning(
-                f"[PUBLISHER] Failed to set commit {commit_id} to {state}: "
-                f"{traceback.format_exc()}"
+            logger.opt(exception=True).warning(
+                f"Failed to set commit {commit_id} to {state}"
             )
 
     def fail_result(self, context: CommitContext, error: str) -> None:

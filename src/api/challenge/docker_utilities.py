@@ -46,9 +46,7 @@ class EvaluationContainers:
             },
             **self.ctx.challenge_info.get("challenge_container_run_kwargs", {}),
         )
-        logger.info(
-            f"[CONTROLLER] Challenge container started: {self.challenge_container.status}"
-        )
+        logger.info(f"Challenge container started: {self.challenge_container.status}")
         protocol, ssl_verify = self.ctx.check_protocol(is_challenger=True)
         docker_utils.check_container_alive(
             container=self.challenge_container,
@@ -56,6 +54,7 @@ class EvaluationContainers:
             protocol=protocol,
             ssl_verify=ssl_verify,
         )
+        logger.success("Challenge container is ready")
 
     def start_miner(self) -> None:
         """Start the miner image, record its IP, and wait for it to answer."""
@@ -67,9 +66,7 @@ class EvaluationContainers:
             client=self.docker_client,
             port=containers_config.MINER_DOCKER_PORT,
         )
-        logger.info(
-            f"[CONTROLLER] Running miner {commit.miner_uid} - {commit.docker_hub_id}"
-        )
+        logger.info(f"Running miner {commit.miner_uid} - {commit.docker_hub_id}")
 
         start_time = time.time()
         miner_docker_info = self.ctx.miners_docker_info.get(str(commit.miner_uid), {})
@@ -108,7 +105,7 @@ class EvaluationContainers:
             remove_containers=True,
             remove_images=True,
         )
-        logger.debug("[CONTROLLER] Challenge completed, cleaning up container")
+        logger.debug("Challenge completed, cleaning up container")
         docker_utils.remove_container(
             client=self.docker_client,
             container_name=self.ctx.challenge_name,

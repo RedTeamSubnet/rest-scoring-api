@@ -28,9 +28,7 @@ def validate(ctx: EvaluationContext) -> ValidationOutput:
     script_identifier = ctx.challenge_info.get("script_path_identifier")
     miner_script = miner_output.get(script_identifier)
     if not miner_script:
-        logger.warning(
-            f"[CONTROLLER] Miner {commit.miner_hotkey} has no valid script output."
-        )
+        logger.warning(f"Miner {commit.miner_hotkey} has no valid script output.")
         return ValidationOutput({"is_valid": False, "reason": "Missing script output"})
 
     try:
@@ -61,7 +59,10 @@ def validate(ctx: EvaluationContext) -> ValidationOutput:
         failed_at = data.get("failed_at", "UNKNOWN")
         reason = data.get("reason", "No reason provided")
         checks[failed_at] = {"is_valid": False, "reason": reason}
-    return ValidationOutput(data=data, checks=checks)
+    output = ValidationOutput(data=data, checks=checks)
+    if output.is_valid:
+        logger.success("Submission passed validation")
+    return output
 
 
 def store_validation_output(ctx: EvaluationContext, output: ValidationOutput) -> None:
@@ -75,7 +76,7 @@ def store_validation_output(ctx: EvaluationContext, output: ValidationOutput) ->
 def reject_invalid_submission(ctx: EvaluationContext) -> None:
     commit = ctx.miner_commit
     logger.warning(
-        f"[CONTROLLER] Skipping comparison for miner {commit.miner_hotkey} "
+        f"Skipping comparison for miner {commit.miner_hotkey} "
         "due to invalid submission."
     )
     log = commit.scoring_logs[0]
