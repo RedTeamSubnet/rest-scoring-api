@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 import requests
 
 from ..config.containers import containers_config
@@ -95,7 +93,7 @@ def _challenge_data(
 
 
 def _results_headers() -> dict:
-    api_key = os.environ.get("RT_CHALLENGE_API_KEY")
+    api_key = containers_config.CHALLENGE_API_KEY
     return {"X-API-Key": api_key} if api_key else {}
 
 
