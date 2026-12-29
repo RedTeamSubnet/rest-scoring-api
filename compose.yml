@@ -13,6 +13,7 @@ services:
       RT_SCORING_API_POLL_INTERVAL: ${RT_SCORING_API_POLL_INTERVAL:-1200}
       RT_CORE_API_URL: ${RT_CORE_API_URL:-http://localhost:8000/api/v1}
       RT_CORE_API_KEY: ${RT_CORE_API_KEY}
+      RT_CORE_API_BASELINE_NEURON_ID: ${RT_CORE_API_BASELINE_NEURON_ID?}
     env_file:
       - path: .env
         required: false

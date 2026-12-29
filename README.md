@@ -94,6 +94,7 @@ The scoring API server maintains several important state variables:
 ```bash
 RT_CORE_API_URL=http://localhost:8000/api/v1 \
 RT_CORE_API_KEY=replace-me \
+RT_CORE_API_BASELINE_NEURON_ID=replace-me \
 RT_SCORING_API_PORT=47920 \
 RT_SCORING_API_POLL_INTERVAL=1200 \
 python -u -m src.api
