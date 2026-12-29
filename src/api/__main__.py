@@ -32,6 +32,11 @@ class ScoringApi(BaseScoringApi):
             base_url=self.scoring_api_config.CORE_API.URL,
             api_key=self.scoring_api_config.CORE_API.KEY,
         )
+        self.baseline_neuron_id = (
+            self.scoring_api_config.CORE_API.BASELINE_NEURON_ID.strip()
+        )
+        if not self.baseline_neuron_id:
+            raise ValueError("RT_CORE_API_BASELINE_NEURON_ID must be configured")
         self.result_publisher = ResultPublisher(self.core_api)
         self.active_challenges: dict = {}
         self.active_challenge_ids: dict[str, str] = {}
@@ -281,6 +286,7 @@ class ScoringApi(BaseScoringApi):
                 reference_comparison_commits=references,
                 miners_docker_info=docker_info,
                 result_publisher=self.result_publisher,
+                baseline_neuron_id=self.baseline_neuron_id,
             )
             evaluation.run()
             if evaluation.failed:

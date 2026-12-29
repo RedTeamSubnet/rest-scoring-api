@@ -43,9 +43,6 @@ def compare_with_baseline(ctx: EvaluationContext) -> None:
 def _store_baseline_results(
     ctx: EvaluationContext, data: list, miner_output: dict
 ) -> None:
-    baseline_commit_id = ctx.result_publisher.get_or_create_baseline_commit(
-        ctx.commit_context.challenge_id, ctx.commit_context.miner_id
-    )
     results: list[dict] = []
     max_similarity = 0.0
     for outputs in data:
@@ -66,6 +63,10 @@ def _store_baseline_results(
         max_similarity = max(max_similarity, similarity)
 
     if results:
+        # Look this up last: if it fails, the similarities above still count.
+        baseline_commit_id = ctx.result_publisher.get_or_create_baseline_commit(
+            ctx.commit_context.challenge_id, ctx.baseline_neuron_id
+        )
         ctx.result_publisher.publish_comparison(
             ctx.commit_context,
             baseline_commit_id,

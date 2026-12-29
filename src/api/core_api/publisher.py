@@ -21,12 +21,13 @@ class ResultPublisher:
         self.client = client
         self._baseline_commit_cache: dict[str, str] = {}
 
-    def get_or_create_baseline_commit(self, challenge_id: str, miner_id: str) -> str:
+    def get_or_create_baseline_commit(self, challenge_id: str, neuron_id: str) -> str:
         """Get or create a dummy baseline commit for baseline comparisons.
 
         The CommitComparisonORM requires a target_commit_id FK to commit.id.
         Baseline scripts have no real commit, so we create a dummy DONE commit
-        per challenge that can serve as the target.
+        per challenge that can serve as the target. It belongs to the dedicated
+        baseline neuron (``RT_CORE_API_BASELINE_NEURON_ID``).
         """
         cached = self._baseline_commit_cache.get(challenge_id)
         if cached:
@@ -49,7 +50,7 @@ class ResultPublisher:
                     "cipher_commit": cipher_commit[:512],
                     "committed_at": datetime.now(timezone.utc).isoformat(),
                     "challenge_id": challenge_id,
-                    "miner_id": miner_id,
+                    "miner_id": neuron_id,
                     "state": "DONE",
                     "note": _BASELINE_NOTE,
                 },

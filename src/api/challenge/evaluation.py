@@ -39,6 +39,7 @@ class Evaluation:
         reference_comparison_commits: list[ReferenceCommit],
         miners_docker_info: dict[str, dict],
         result_publisher: ResultPublisher,
+        baseline_neuron_id: str,
     ):
         self.ctx = EvaluationContext(
             challenge_name=challenge_name,
@@ -48,6 +49,7 @@ class Evaluation:
             reference_comparison_commits=reference_comparison_commits,
             miners_docker_info=miners_docker_info,
             result_publisher=result_publisher,
+            baseline_neuron_id=baseline_neuron_id,
         )
         self.containers = EvaluationContainers(self.ctx)
         self.failed = False

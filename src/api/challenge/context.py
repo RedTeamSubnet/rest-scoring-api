@@ -19,6 +19,8 @@ class EvaluationContext:
     reference_comparison_commits: list[ReferenceCommit]
     miners_docker_info: dict[str, dict]
     result_publisher: ResultPublisher
+    # Neuron that owns the baseline commits (not the submitting miner).
+    baseline_neuron_id: str
 
     # Set once the miner container is running.
     miner_ip: str | None = None
