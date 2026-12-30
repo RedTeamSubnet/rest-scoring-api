@@ -708,6 +708,34 @@ def test_challenge_score_and_results_are_published(monkeypatch):
     )
 
 
+@pytest.mark.parametrize(
+    "similarity, expected_error",
+    [
+        (0.0, "comparison check failed or returned no similarity"),
+        (0.9, "high comparison score"),
+    ],
+)
+def test_skipped_scoring_records_reason(monkeypatch, similarity, expected_error):
+    score_module = importlib.import_module("src.api.scoring.challenge_score")
+    post = Mock()
+    monkeypatch.setattr(score_module.requests, "post", post)
+    log = ScoringLog()
+    ctx = _evaluation_context(
+        _scoring_commit(
+            scoring_logs=[log],
+            comparison_logs={
+                "reference": [SimpleNamespace(similarity_score=similarity)]
+            },
+        )
+    )
+
+    score_module.score(ctx)
+
+    post.assert_not_called()
+    assert log.score == 0.0
+    assert expected_error in log.error
+
+
 def test_reference_comparison_is_published(monkeypatch):
     reference_module = importlib.import_module("src.api.scoring.comparison.reference")
     result = {"similarity_score": 0.4, "reason": "Different"}

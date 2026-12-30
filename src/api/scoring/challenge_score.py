@@ -19,12 +19,16 @@ def score(ctx: EvaluationContext) -> None:
         highest_similarity >= ctx.comparison_min_acceptable_score
         or highest_similarity == 0.0
     ):
-        logger.info(
-            f"Skipping scoring for {commit.miner_hotkey} "
-            f"due to comparison score: {highest_similarity}"
+        if highest_similarity == 0.0:
+            message = (
+                "Skipped scoring: comparison check failed or returned no similarity."
+            )
+        else:
+            message = "Skipped scoring due to high comparison score."
+        logger.warning(
+            f"{message} miner={commit.miner_hotkey} similarity={highest_similarity}"
         )
         scoring_log.score = 0.0
-        message = "Skipped scoring due to high comparison score."
         scoring_log.error = (
             f"{scoring_log.error} | {message}" if scoring_log.error else message
         )
