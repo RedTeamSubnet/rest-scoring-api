@@ -114,6 +114,7 @@ def _request_comparison(
                 "reason": "No accepted submission to compare against.",
             }
         else:
+            response.raise_for_status()
             data = response.json().get("data", {})
         if not isinstance(data, dict):
             raise ValueError("Comparison response data must be an object")
