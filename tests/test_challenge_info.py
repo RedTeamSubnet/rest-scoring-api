@@ -1,7 +1,7 @@
 from src.api.utils.challenge_info import prepare_challenge_info
 
 
-def test_prepare_challenge_info_expands_env_and_formats_yaml(monkeypatch):
+def test_prepare_challenge_info_expands_env(monkeypatch):
     monkeypatch.setenv("CHALLENGE_TOKEN", "loaded-secret")
     monkeypatch.setenv("EMPTY_CHALLENGE_TOKEN", "")
     challenge_info = {
@@ -12,7 +12,7 @@ def test_prepare_challenge_info_expands_env_and_formats_yaml(monkeypatch):
             "empty": "${EMPTY_CHALLENGE_TOKEN:-empty-fallback}",
         },
         "challenge_container_run_kwargs": {
-            "environment": {"TASKS": "- one\n- ${CHALLENGE_TOKEN}"}
+            "environment": {"TASKS": '["one","${CHALLENGE_TOKEN}"]'}
         },
     }
 

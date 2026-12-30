@@ -11,7 +11,6 @@ The Scoring API is a standalone service that provides centralized scoring for Re
 - Automatic deduplication and versioning of submissions
 - Challenge-specific scoring and comparison controllers
 - Daily score processing at predetermined hours (SCORING_HOUR constant)
-- In-memory and persistent caching of scoring results
 - RESTful API for validators to retrieve scoring results
 - Prometheus metrics for monitoring
 
@@ -23,8 +22,6 @@ The scoring API server maintains several important state variables:
 
 - `validators_miner_commits`: Stores current miner commits from all validators, indexed by validator UID and hotkey
 - `miner_commits`: Aggregated miner commits from all validators, indexed by miner UID and hotkey
-- `miner_commits_cache`: Quick lookup cache mapping challenge+encrypted_commit to commit objects
-- `scoring_results`: Cache for scored submissions with scoring logs and comparison logs
 
 ### Processing Workflow
 
@@ -42,13 +39,11 @@ The scoring API server maintains several important state variables:
 3. **Scoring Process**
    - `_score_and_compare_new_miner_commits`: Scores new submissions using challenge controllers
    - `_compare_miner_commits`: Compares submissions for similarity detection
-   - Caches scoring results for each docker_hub_id to prevent duplicate processing
    - Handles both daily incremental scoring and final scoring at the designated hour
 
 4. **Storage Integration**
    - `_store_centralized_scoring`: Persists scoring results to storage service
    - `_fetch_centralized_scoring`: Retrieves scoring results from storage
-   - `_sync_scoring_results_from_storage_to_cache`: Syncs storage data to local cache
    - Maintains local backup in `scoring_results.json`
 
 5. **API Interface**
@@ -127,4 +122,3 @@ Validators can use the centralized scoring service by:
 
 - The scoring API has access to all validator submissions and must maintain data integrity
 - Uses validation headers for secure communication with storage service
-- Maintains proper synchronization between memory cache and persistent storage

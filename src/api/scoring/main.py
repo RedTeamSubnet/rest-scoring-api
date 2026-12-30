@@ -6,7 +6,7 @@ Start reading at ``Evaluation._run_stages``. Each stage has its own module:
     submission        1. ask the miner to solve, store its files
     validation        2. check the submission follows the rules
     comparison        3. look for copied work
-    scoring           4. score it in the challenge container
+    challenge_score   4. score it in the challenge container
     finalization      5. decide penalty, score and accepted / rejected
 
 ``context`` holds the state the stages share.
@@ -19,11 +19,11 @@ from ..core_api import ResultPublisher
 from ..logger import logger
 from ..models import ReferenceCommit, ScoringWorkItem
 from ..schema import ScoringLog
+from .challenge_score import score
 from .comparison import compare, compare_same_score, store_comparison_summary
 from .context import EvaluationContext
 from .docker_utilities import EvaluationContainers
 from .finalization import finalize
-from .scoring import score
 from .submission import collect_submission
 from .validation import reject_invalid_submission, store_validation_output, validate
 

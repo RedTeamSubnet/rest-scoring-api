@@ -1,4 +1,4 @@
-"""Docker lifecycle helpers used by the scoring controller."""
+"""Docker lifecycle helpers used by the scoring package."""
 
 import copy
 import re

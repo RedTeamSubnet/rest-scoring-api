@@ -1,8 +1,6 @@
-import os
 from typing import Literal, Type, Tuple
 
-from typing_extensions import Self
-from pydantic import Field, model_validator
+from pydantic import Field
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -33,9 +31,6 @@ class ScoringApiMainConfig(BaseSettings):
         default="INFO",
         description="Application logging level (INFO, DEBUG, or TRACE)",
     )
-    CACHE_DIR: str = Field(
-        default="/var/lib/rest-scoring-api/cache", description="Cache directory path"
-    )
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX_SCORING_API, extra="allow")
 
     @classmethod
@@ -49,15 +44,6 @@ class ScoringApiMainConfig(BaseSettings):
     ) -> Tuple[PydanticBaseSettingsSource, ...]:
         # Same precedence as the former redteam_core BaseConfig.
         return dotenv_settings, env_settings, init_settings, file_secret_settings
-
-    @model_validator(mode="after")
-    def validate_cache_dir(self) -> Self:
-        """Ensure cache directory exists and is writable."""
-        expanded = os.path.expanduser(self.CACHE_DIR)
-        os.makedirs(expanded, exist_ok=True)
-        if not os.access(expanded, os.W_OK):
-            raise ValueError(f"Cache directory not writable: {expanded}")
-        return self
 
 
 __all__ = ["ScoringApiMainConfig"]

@@ -1,27 +1,30 @@
 from unittest.mock import Mock
 import importlib
-import sys
-import types
 from types import SimpleNamespace
 
 import requests
 
 import pytest
 
-from src.api.core_api import CoreApiClient
-from src.api.commit_context import CommitContext, ScoringCommit
 from src.api.config import ScoringApiMainConfig
-from src.api.result_publisher import ResultPublisher
-from src.api.seen_commits import SeenCommits
+from src.api.core_api import CoreApiClient, ResultPublisher
+from src.api.models import (
+    CommitContext,
+    ReferenceCommit,
+    ScoringCommit,
+    ScoringWorkItem,
+)
+from src.api.schema import ScoringLog
+from src.api.scoring import internal_client
+from src.api.scoring.context import EvaluationContext
 from src.api.utils.helpers import get_docker_hub_id
 
 
-def test_scoring_api_port_comes_from_pydantic_config(monkeypatch, tmp_path):
+def test_scoring_api_port_comes_from_pydantic_config(monkeypatch):
     monkeypatch.setenv("RT_SCORING_API_PORT", "9123")
     monkeypatch.setenv("RT_SCORING_API_POLL_INTERVAL", "30")
     config = ScoringApiMainConfig(
         CORE_API_KEY="secret",
-        CACHE_DIR=str(tmp_path),
     )
 
     assert config.PORT == 9123
@@ -31,19 +34,6 @@ def test_scoring_api_port_comes_from_pydantic_config(monkeypatch, tmp_path):
 def test_get_docker_hub_id_parses_revealed_commit():
     assert get_docker_hub_id("key---registry/image:tag") == "registry/image:tag"
     assert get_docker_hub_id("invalid") is None
-
-
-def test_seen_commits_persists_by_challenge(tmp_path):
-    seen = SeenCommits(str(tmp_path))
-    seen.add("challenge-a", "cipher-a")
-    seen.add("challenge-a", "cipher-b")
-    seen.save()
-
-    restored = SeenCommits(str(tmp_path))
-
-    assert restored.contains("challenge-a", "cipher-a")
-    assert restored.contains("challenge-a", "cipher-b")
-    assert not restored.contains("challenge-b", "cipher-a")
 
 
 def test_core_client_requires_url_and_api_key():
@@ -242,10 +232,7 @@ def test_validation_check_names_use_each_payload_field():
     assert payload["reason"] == "Clean script"
 
 
-def _scoring_api_for_forward(monkeypatch, result):
-    challenge_pool = types.ModuleType("redteam_core.challenge_pool")
-    challenge_pool.ACTIVE_CHALLENGES = {}
-    monkeypatch.setitem(sys.modules, "redteam_core.challenge_pool", challenge_pool)
+def _scoring_api_for_forward(result):
     scoring_module = importlib.import_module("src.api.__main__")
     api = scoring_module.ScoringApi.__new__(scoring_module.ScoringApi)
     api._init_active_challenges = Mock()
@@ -265,13 +252,13 @@ def _scoring_api_for_forward(monkeypatch, result):
     api._registered_miner = Mock(return_value=(1, "hotkey-a"))
     api.result_publisher = Mock()
     api.result_publisher.get_or_create_result.return_value = result, True
-    api.metagraph = Mock()
+    api.baseline_neuron_id = "baseline-neuron"
     api.active_challenges = {"challenge": {}}
-    return api, scoring_module, None
+    return api, scoring_module
 
 
-def _successful_controller(**kwargs):
-    controller = Mock(failed=False)
+def _successful_evaluation(**kwargs):
+    evaluation = Mock(failed=False)
 
     def score_commit():
         commit = kwargs["work_item"].commit
@@ -281,22 +268,30 @@ def _successful_controller(**kwargs):
         commit.penalty = 0.1 if commit.miner_uid == 1 else 0.0
         commit.accepted = True
 
-    controller.start_challenge.side_effect = score_commit
-    return controller
+    evaluation.run.side_effect = score_commit
+    return evaluation
+
+
+def _commit_states(api):
+    """States the forward pass wrote to the commit, in order."""
+    return [
+        call.args[1]["state"]
+        for call in api.core_api.update.call_args_list
+        if call.args[0] == "/commits/commit-a"
+    ]
 
 
 def test_forward_finalizes_result_and_commit(monkeypatch):
-    api, scoring_module, commit = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     monkeypatch.setattr(
-        scoring_module, "Controller", Mock(side_effect=_successful_controller)
+        scoring_module, "Evaluation", Mock(side_effect=_successful_evaluation)
     )
 
     api.forward()
 
-    work_item = scoring_module.Controller.call_args.kwargs["work_item"]
+    work_item = scoring_module.Evaluation.call_args.kwargs["work_item"]
     assert isinstance(work_item.commit, scoring_module.ScoringCommit)
     assert work_item.commit.docker_hub_id == "docker-a"
     api.result_publisher.start_result.assert_called_once_with("result-a")
@@ -306,74 +301,66 @@ def test_forward_finalizes_result_and_commit(monkeypatch):
         "score": 0.7,
         "penalty": 0.1,
     }
-    api.core_api.update.assert_called_once_with("/commits/commit-a", {"state": "DONE"})
+    assert _commit_states(api) == ["VALIDATING", "DONE"]
 
 
 def test_result_publish_failure_marks_result_and_commit_failed(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     monkeypatch.setattr(
-        scoring_module, "Controller", Mock(side_effect=_successful_controller)
+        scoring_module, "Evaluation", Mock(side_effect=_successful_evaluation)
     )
     api.result_publisher.finish_result.side_effect = RuntimeError("core unavailable")
 
     api.forward()
 
     api.result_publisher.fail_result.assert_called_once()
-    api.core_api.update.assert_called_once_with(
-        "/commits/commit-a", {"state": "FAILED"}
-    )
+    assert _commit_states(api) == ["VALIDATING", "FAILED"]
 
 
 def test_scoring_failure_marks_result_and_commit_failed(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     monkeypatch.setattr(
-        scoring_module, "Controller", Mock(return_value=Mock(failed=True))
+        scoring_module, "Evaluation", Mock(return_value=Mock(failed=True))
     )
 
     api.forward()
 
     api.result_publisher.finish_result.assert_not_called()
     api.result_publisher.fail_result.assert_called_once()
-    api.core_api.update.assert_called_once_with(
-        "/commits/commit-a", {"state": "FAILED"}
-    )
+    assert _commit_states(api) == ["VALIDATING", "FAILED"]
 
 
 def test_forward_reconciles_finished_result_without_rescoring(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "ACCEPTED"},
     )
-    controller_class = Mock()
+    evaluation_class = Mock()
     api.result_publisher.get_or_create_result.return_value = (
         {"id": "result-a", "miner_id": "miner-a", "status": "ACCEPTED"},
         False,
     )
-    monkeypatch.setattr(scoring_module, "Controller", controller_class)
+    monkeypatch.setattr(scoring_module, "Evaluation", evaluation_class)
 
     api.forward()
 
-    controller_class.assert_not_called()
+    evaluation_class.assert_not_called()
     api.result_publisher.start_result.assert_not_called()
     api.core_api.update.assert_called_once_with("/commits/commit-a", {"state": "DONE"})
 
 
 def test_forward_reconciles_expanded_result_before_miner_lookup(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "ACCEPTED"},
     )
     api.core_api.list_commits.return_value[0]["commit_result"] = {
         "id": "result-a",
         "status": "ACCEPTED",
     }
-    monkeypatch.setattr(scoring_module, "Controller", Mock())
+    monkeypatch.setattr(scoring_module, "Evaluation", Mock())
 
     api.forward()
 
@@ -382,24 +369,23 @@ def test_forward_reconciles_expanded_result_before_miner_lookup(monkeypatch):
 
 
 def test_forward_skips_existing_failed_result(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {
             "id": "result-a",
             "miner_id": "miner-a",
             "status": "FAILED",
         },
     )
-    controller_class = Mock()
+    evaluation_class = Mock()
     api.result_publisher.get_or_create_result.return_value = (
         {"id": "result-a", "miner_id": "miner-a", "status": "FAILED"},
         False,
     )
-    monkeypatch.setattr(scoring_module, "Controller", controller_class)
+    monkeypatch.setattr(scoring_module, "Evaluation", evaluation_class)
 
     api.forward()
 
-    controller_class.assert_not_called()
+    evaluation_class.assert_not_called()
     api.result_publisher.start_result.assert_not_called()
     api.core_api.update.assert_called_once_with(
         "/commits/commit-a", {"state": "FAILED"}
@@ -407,31 +393,29 @@ def test_forward_skips_existing_failed_result(monkeypatch):
 
 
 def test_forward_skips_existing_running_result(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+    api, scoring_module = _scoring_api_for_forward(
         {
             "id": "result-a",
             "miner_id": "miner-a",
             "status": "RUNNING",
         },
     )
-    controller_class = Mock()
+    evaluation_class = Mock()
     api.result_publisher.get_or_create_result.return_value = (
         {"id": "result-a", "miner_id": "miner-a", "status": "RUNNING"},
         False,
     )
-    monkeypatch.setattr(scoring_module, "Controller", controller_class)
+    monkeypatch.setattr(scoring_module, "Evaluation", evaluation_class)
 
     api.forward()
 
-    controller_class.assert_not_called()
+    evaluation_class.assert_not_called()
     api.core_api.update.assert_not_called()
     api.result_publisher.fail_result.assert_not_called()
 
 
-def test_forward_runs_one_commit_per_controller(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+def test_forward_runs_one_commit_per_evaluation(monkeypatch):
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     api.core_api.list_commits.return_value.append(
@@ -448,21 +432,20 @@ def test_forward_runs_one_commit_per_controller(monkeypatch):
         ({"id": "result-a", "miner_id": "miner-a", "status": "PENDING"}, True),
         ({"id": "result-b", "miner_id": "miner-b", "status": "PENDING"}, True),
     ]
-    controller_class = Mock(side_effect=[Mock(failed=False), Mock(failed=False)])
-    monkeypatch.setattr(scoring_module, "Controller", controller_class)
+    evaluation_class = Mock(side_effect=[Mock(failed=False), Mock(failed=False)])
+    monkeypatch.setattr(scoring_module, "Evaluation", evaluation_class)
 
     api.forward()
 
-    assert controller_class.call_count == 2
+    assert evaluation_class.call_count == 2
     assert [
         call.kwargs["work_item"].commit.miner_uid
-        for call in controller_class.call_args_list
+        for call in evaluation_class.call_args_list
     ] == [1, 2]
 
 
-def test_accepted_references_load_files_and_identifiers(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+def test_accepted_references_load_files_and_identifiers():
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     api.core_api.list_commits.return_value = [
@@ -500,116 +483,175 @@ def test_accepted_references_load_files_and_identifiers(monkeypatch):
     ]
 
 
-def _controller_for_artifacts(monkeypatch):
-    _scoring_api_for_forward(
-        monkeypatch,
-        {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
-    )
-    controller_module = importlib.import_module("src.api.challenge.main")
-    controller = controller_module.Controller.__new__(controller_module.Controller)
-    controller.context = CommitContext("commit-a", "result-a", "challenge-a", "miner-a")
-    controller.result_publisher = Mock()
-    controller.challenge_info = {
-        "script_path_identifier": "commit_files",
-        "challenge_type": "ada",
-        "name": "challenge",
-        "telemetry_path": None,
-    }
-    controller.comparison_min_acceptable_score = 0.6
-    return controller, controller_module
-
-
-def test_controller_main_stores_validation_and_stops_invalid_submission(monkeypatch):
-    main_module = importlib.import_module("src.api.challenge.main")
-    validation_module = importlib.import_module("src.api.challenge.validation")
-    controller = main_module.Controller.__new__(main_module.Controller)
-    controller.challenge_name = "challenge"
-    controller.context = CommitContext("commit-a", "result-a", "challenge-a", "miner-a")
-    controller.docker_client = Mock()
-    controller.failed = False
-    controller.result_publisher = Mock()
-    controller.miner_commit = ScoringCommit(
+def _scoring_commit(**kwargs):
+    return ScoringCommit(
         miner_uid=1,
         miner_hotkey="hotkey",
         challenge_name="challenge",
-        docker_hub_id="image:latest",
+        docker_hub_id="docker",
         encrypted_commit="cipher",
+        **kwargs,
     )
-    controller._setup_challenge = Mock()
-    controller._setup_miner_container = Mock()
 
-    scoring_start = Mock()
-    validation_start = Mock(
-        return_value=validation_module.ValidationOutput(
+
+def _evaluation_context(commit=None, references=None, **challenge_info):
+    return EvaluationContext(
+        challenge_name="challenge",
+        challenge_info={
+            "script_path_identifier": "commit_files",
+            "challenge_type": "ada",
+            "name": "challenge",
+            "telemetry_path": None,
+            "comparison_config": {},
+            **challenge_info,
+        },
+        miner_commit=commit or _scoring_commit(),
+        commit_context=CommitContext("commit-a", "result-a", "challenge-a", "miner-a"),
+        reference_comparison_commits=references or [],
+        miners_docker_info={},
+        result_publisher=Mock(),
+        baseline_neuron_id="baseline-neuron",
+    )
+
+
+def _reference_commit():
+    return ReferenceCommit(
+        commit_id="reference-a",
+        miner_uid=2,
+        miner_hotkey="hotkey-b",
+        files=[{"file_name": "reference.py", "content": "print(2)"}],
+        score=0.8,
+        penalty=0.0,
+    )
+
+
+def _mock_internal_post(monkeypatch, data):
+    response = Mock(status_code=200)
+    response.json.return_value = {"data": data}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(internal_client.requests, "post", post)
+    return post
+
+
+MINER_FILES = [{"file_name": "miner.py", "content": "print(1)"}]
+
+
+def _evaluation_with_mocked_stages(monkeypatch, validation):
+    """Build an Evaluation whose stages and containers are all mocks."""
+    main_module = importlib.import_module("src.api.scoring.main")
+    ctx = _evaluation_context()
+    stages = Mock()
+    stages.validate.return_value = validation
+    for name in (
+        "collect_submission",
+        "validate",
+        "compare",
+        "store_comparison_summary",
+        "score",
+        "compare_same_score",
+        "reject_invalid_submission",
+        "finalize",
+    ):
+        monkeypatch.setattr(main_module, name, getattr(stages, name))
+    monkeypatch.setattr(
+        main_module, "EvaluationContainers", Mock(return_value=stages.containers)
+    )
+    evaluation = main_module.Evaluation(
+        challenge_name=ctx.challenge_name,
+        challenge_info=ctx.challenge_info,
+        work_item=ScoringWorkItem(commit=ctx.miner_commit, context=ctx.commit_context),
+        reference_comparison_commits=[],
+        miners_docker_info={},
+        result_publisher=ctx.result_publisher,
+        baseline_neuron_id=ctx.baseline_neuron_id,
+    )
+    return evaluation, stages
+
+
+def test_evaluation_runs_stages_in_order(monkeypatch):
+    validation_module = importlib.import_module("src.api.scoring.validation")
+    evaluation, stages = _evaluation_with_mocked_stages(
+        monkeypatch, validation_module.ValidationOutput({"is_valid": True})
+    )
+
+    evaluation.run()
+
+    assert evaluation.failed is False
+    assert [call[0] for call in stages.mock_calls] == [
+        "containers.start_challenge",
+        "containers.start_miner",
+        "collect_submission",
+        "validate",
+        "compare",
+        "store_comparison_summary",
+        "score",
+        "compare_same_score",
+        "finalize",
+        "containers.cleanup",
+    ]
+
+
+def test_evaluation_stores_validation_and_stops_invalid_submission(monkeypatch):
+    validation_module = importlib.import_module("src.api.scoring.validation")
+    evaluation, stages = _evaluation_with_mocked_stages(
+        monkeypatch,
+        validation_module.ValidationOutput(
             {"is_valid": False, "reason": "Invalid"},
             {"format": {"is_valid": False}},
-        )
+        ),
     )
-    reject_invalid = Mock()
-    comparison_start = Mock()
-    score_new_inputs = Mock()
-    same_score_comparison = Mock()
-    finalize = Mock()
-    monkeypatch.setattr(main_module.Scoring, "start", scoring_start)
-    monkeypatch.setattr(main_module.Validation, "start", validation_start)
-    monkeypatch.setattr(
-        main_module.Comparison, "reject_invalid_submission", reject_invalid
-    )
-    monkeypatch.setattr(main_module.Comparison, "start", comparison_start)
-    monkeypatch.setattr(main_module.Scoring, "score_new_inputs", score_new_inputs)
-    monkeypatch.setattr(
-        main_module.Comparison, "same_score_comparison", same_score_comparison
-    )
-    monkeypatch.setattr(main_module.FinalOutput, "start", finalize)
-    monkeypatch.setattr(main_module.docker_utils, "remove_container_by_port", Mock())
-    monkeypatch.setattr(main_module.docker_utils, "clean_docker_resources", Mock())
-    monkeypatch.setattr(main_module.docker_utils, "remove_container", Mock())
+    ctx = evaluation.ctx
 
-    controller.start_challenge()
+    evaluation.run()
 
-    controller.result_publisher.publish_validation.assert_any_call(
-        controller.context, {"is_valid": False, "reason": "Invalid"}
+    ctx.result_publisher.publish_validation.assert_any_call(
+        ctx.commit_context, {"is_valid": False, "reason": "Invalid"}
     )
-    controller.result_publisher.publish_validation.assert_any_call(
-        controller.context, {"is_valid": False}, check_name="format"
+    ctx.result_publisher.publish_validation.assert_any_call(
+        ctx.commit_context, {"is_valid": False}, check_name="format"
     )
-    reject_invalid.assert_called_once_with(controller.miner_commit)
-    comparison_start.assert_not_called()
-    score_new_inputs.assert_not_called()
-    same_score_comparison.assert_not_called()
-    finalize.assert_called_once_with(controller, controller.miner_commit)
+    stages.reject_invalid_submission.assert_called_once_with(ctx)
+    stages.compare.assert_not_called()
+    stages.score.assert_not_called()
+    stages.compare_same_score.assert_not_called()
+    stages.finalize.assert_called_once_with(ctx)
+    stages.containers.cleanup.assert_called_once_with()
 
 
-def test_generate_scoring_logs_publishes_every_commit_file(monkeypatch):
-    controller, _ = _controller_for_artifacts(monkeypatch)
+def test_evaluation_records_stage_failure_and_cleans_up(monkeypatch):
+    evaluation, stages = _evaluation_with_mocked_stages(monkeypatch, None)
+    stages.collect_submission.side_effect = RuntimeError("miner broke")
+
+    evaluation.run()
+
+    assert evaluation.failed is True
+    assert evaluation.ctx.miner_commit.scoring_logs[0].error == "miner broke"
+    stages.finalize.assert_not_called()
+    stages.containers.cleanup.assert_called_once_with()
+
+
+def test_collect_submission_publishes_every_commit_file(monkeypatch):
+    submission_module = importlib.import_module("src.api.scoring.submission")
+    ctx = _evaluation_context()
     files = [
         {"file_name": "main.py", "content": "print(1)"},
         {"file_name": "Dockerfile", "content": "FROM python:3"},
     ]
-    controller._submit_challenge_to_miner = Mock(
-        return_value=({"commit_files": files}, "")
-    )
-    commit = Mock(miner_hotkey="hotkey", scoring_logs=[])
+    response = Mock(ok=True)
+    response.json.return_value = {"commit_files": files}
+    monkeypatch.setattr(submission_module.requests, "post", Mock(return_value=response))
 
-    controller._generate_scoring_logs(commit)
+    submission_module.collect_submission(ctx)
 
-    assert controller.result_publisher.publish_file.call_count == 2
-    assert controller.result_publisher.publish_file.call_args_list[0].args == (
-        controller.context,
-        files[0],
-        0,
-    )
-    assert controller.result_publisher.publish_file.call_args_list[1].args == (
-        controller.context,
-        files[1],
-        1,
-    )
-    assert commit.scoring_logs[0].miner_output["commit_files"] == files
+    assert [call.args for call in ctx.result_publisher.publish_file.call_args_list] == [
+        (ctx.commit_context, files[0], 0),
+        (ctx.commit_context, files[1], 1),
+    ]
+    assert ctx.miner_commit.scoring_logs[0].miner_output["commit_files"] == files
 
 
 def test_validation_publishes_all_named_checks(monkeypatch):
-    controller, _ = _controller_for_artifacts(monkeypatch)
-    validation_module = importlib.import_module("src.api.challenge.validation")
+    validation_module = importlib.import_module("src.api.scoring.validation")
     data = {
         "is_valid": True,
         "format": True,
@@ -617,21 +659,15 @@ def test_validation_publishes_all_named_checks(monkeypatch):
         "obfuscation": {"is_good": True, "reason": "Readable"},
         "integrity": {"is_good": True, "reason": "Allowed"},
     }
-    response = Mock()
-    response.json.return_value = {"data": data}
-    monkeypatch.setattr(validation_module.requests, "post", Mock(return_value=response))
-    log = SimpleNamespace(
-        miner_output={"commit_files": [{"file_name": "main.py", "content": "x"}]},
-        validation_output=None,
-    )
-    commit = Mock(scoring_logs=[log], docker_hub_id="docker", miner_hotkey="hotkey")
+    _mock_internal_post(monkeypatch, data)
+    log = ScoringLog(miner_output={"commit_files": MINER_FILES})
+    ctx = _evaluation_context(_scoring_commit(scoring_logs=[log]))
 
-    output = validation_module.Validation.start(controller, commit)
-    controller._store_validation_output(output)
+    output = validation_module.validate(ctx)
+    validation_module.store_validation_output(ctx, output)
 
     assert output.is_valid is True
-
-    calls = controller.result_publisher.publish_validation.call_args_list
+    calls = ctx.result_publisher.publish_validation.call_args_list
     assert [call.kwargs.get("check_name", "SUBMISSION") for call in calls] == [
         "SUBMISSION",
         "format",
@@ -643,95 +679,94 @@ def test_validation_publishes_all_named_checks(monkeypatch):
     assert log.validation_output == data
 
 
-def test_scoring_results_and_comparison_are_published(monkeypatch):
-    controller, _ = _controller_for_artifacts(monkeypatch)
-    comparison_module = importlib.import_module("src.api.challenge.comparison")
-    controller._score_challenge = Mock(return_value=0.8)
-    controller._get_results_from_challenge = Mock(return_value={"score": 0.8})
-    log = SimpleNamespace(miner_output={"commit_files": []}, score=None, error=None)
-    commit = Mock(scoring_logs=[log], miner_hotkey="hotkey")
-    commit.get_higest_comparison_score.return_value = 0.2
-
-    controller._score_miner_with_new_inputs(commit)
-
-    controller.result_publisher.publish_output.assert_called_once_with(
-        controller.context, {"score": 0.8}
+def test_challenge_score_and_results_are_published(monkeypatch):
+    score_module = importlib.import_module("src.api.scoring.challenge_score")
+    score_response = Mock()
+    score_response.json.return_value = 0.8
+    results_response = Mock()
+    results_response.json.return_value = {"score": 0.8}
+    monkeypatch.setattr(
+        score_module.requests, "post", Mock(return_value=score_response)
     )
+    monkeypatch.setattr(
+        score_module.requests, "get", Mock(return_value=results_response)
+    )
+    log = ScoringLog(miner_output={"commit_files": MINER_FILES})
+    ctx = _evaluation_context(
+        _scoring_commit(
+            scoring_logs=[log],
+            comparison_logs={"reference": [SimpleNamespace(similarity_score=0.2)]},
+        )
+    )
+
+    score_module.score(ctx)
+
+    assert log.score == 0.8
     assert log.miner_output["scoring_results"] == {"score": 0.8}
+    ctx.result_publisher.publish_output.assert_called_once_with(
+        ctx.commit_context, {"score": 0.8}
+    )
 
-    response = Mock(status_code=200)
-    response.json.return_value = {
-        "data": {"similarity_score": 0.4, "reason": "Different"}
-    }
-    monkeypatch.setattr(comparison_module.requests, "post", Mock(return_value=response))
-    reference_files = [{"file_name": "reference.py", "content": "print(2)"}]
-    result = controller._compare_outputs(
-        {"commit_files": [{"file_name": "miner.py", "content": "print(1)"}]},
-        reference_files,
-        target_commit_id="reference-a",
+
+def test_reference_comparison_is_published(monkeypatch):
+    reference_module = importlib.import_module("src.api.scoring.comparison.reference")
+    result = {"similarity_score": 0.4, "reason": "Different"}
+    post = _mock_internal_post(monkeypatch, result)
+    reference = _reference_commit()
+    log = ScoringLog(miner_output={"commit_files": MINER_FILES})
+    ctx = _evaluation_context(_scoring_commit(scoring_logs=[log]), [reference])
+
+    assert reference_module.compare_with_references(ctx) is False
+
+    assert post.call_args.kwargs["json"]["miner_script"] == MINER_FILES
+    assert post.call_args.kwargs["json"]["reference_script"] == reference.files
+    ctx.result_publisher.publish_comparison.assert_called_once_with(
+        ctx.commit_context, "reference-a", result
     )
-    assert comparison_module.requests.post.call_args.kwargs["json"][
-        "reference_script"
-    ] == (reference_files)
-    assert result["similarity_score"] == 0.4
-    controller.result_publisher.publish_comparison.assert_called_once_with(
-        controller.context, "reference-a", result
-    )
+    assert ctx.miner_commit.get_higest_comparison_score() == 0.4
 
 
 def test_high_similarity_gate_publishes_reference_comparison(monkeypatch):
-    controller, controller_module = _controller_for_artifacts(monkeypatch)
-    comparison_module = importlib.import_module("src.api.challenge.comparison")
-    controller.challenge_info["comparison_config"] = {}
-    reference = controller_module.ReferenceCommit(
-        commit_id="reference-a",
-        miner_uid=2,
-        miner_hotkey="hotkey-b",
-        files=[{"file_name": "main.py", "content": "print(1)"}],
-        score=0.8,
-        penalty=0.0,
-    )
-    controller.reference_comparison_commits = [reference]
-    miner = Mock(miner_uid=1, miner_hotkey="hotkey", docker_hub_id="docker")
-    miner.scoring_logs = [SimpleNamespace(miner_output={"commit_files": []})]
-    response = Mock()
-    response.json.return_value = {"data": {"similarity_score": 0.9}}
-    monkeypatch.setattr(comparison_module.requests, "post", Mock(return_value=response))
+    gate_module = importlib.import_module("src.api.scoring.comparison.gate")
+    post = _mock_internal_post(monkeypatch, {"similarity_score": 0.9})
+    reference = _reference_commit()
+    log = ScoringLog(miner_output={"commit_files": MINER_FILES})
+    ctx = _evaluation_context(_scoring_commit(scoring_logs=[log]), [reference])
 
-    assert controller._check_comparison_score(miner) == 0.9
-    assert comparison_module.requests.post.call_args.kwargs["json"] == {
+    assert gate_module.check_comparison_score(ctx) == 0.9
+
+    assert post.call_args.kwargs["json"] == {
         "challenge_type": "ada",
-        "miner_script": [],
+        "miner_script": MINER_FILES,
         "reference_script": reference.files,
         "user_id": "docker",
     }
-
-    controller.result_publisher.publish_comparison.assert_called_once_with(
-        controller.context,
+    ctx.result_publisher.publish_comparison.assert_called_once_with(
+        ctx.commit_context,
         "reference-a",
         {"similarity_score": 0.9, "reason": "Initial comparison"},
     )
 
 
 def test_same_score_comparison_sends_reference_files(monkeypatch):
-    controller, _ = _controller_for_artifacts(monkeypatch)
-    comparison_module = importlib.import_module("src.api.challenge.comparison")
-    reference_files = [{"file_name": "reference.py", "content": "print(2)"}]
-    response = Mock(status_code=200)
-    response.json.return_value = {"data": {"similarity_score": 0.4}}
-    monkeypatch.setattr(comparison_module.requests, "post", Mock(return_value=response))
-
-    result = controller._compare_same_score_outputs(
-        {"commit_files": [{"file_name": "miner.py", "content": "print(1)"}]},
-        reference_files,
-        reference_score=0.8,
-        user_id="docker",
+    comparison_module = importlib.import_module("src.api.scoring.comparison")
+    post = _mock_internal_post(monkeypatch, {"similarity_score": 0.4})
+    reference = _reference_commit()
+    log = ScoringLog(score=0.85, miner_output={"commit_files": MINER_FILES})
+    ctx = _evaluation_context(
+        _scoring_commit(scoring_logs=[log]),
+        [reference],
+        challenge_min_acceptable_score=0.5,
     )
 
-    assert result == {"similarity_score": 0.4}
-    payload = comparison_module.requests.post.call_args.kwargs["json"]
-    assert payload["reference_script"] == reference_files
+    comparison_module.compare_same_score(ctx)
+
+    payload = post.call_args.kwargs["json"]
+    assert payload["reference_script"] == reference.files
     assert payload["reference_metadata"] == {"score": 0.8, "telemetry": {}}
+    # Below the similarity threshold, so nothing is stored.
+    assert ctx.miner_commit.comparison_logs == {}
+    ctx.result_publisher.publish_comparison.assert_not_called()
 
 
 def test_publisher_keeps_context_ids_when_publishing_records():
@@ -813,7 +848,7 @@ def test_scoring_api_loads_active_challenge_configs_from_core(monkeypatch):
         },
         "nested": ["${CHALLENGE_TOKEN}", 1],
         "challenge_container_run_kwargs": {
-            "environment": {"TASKS": "- one\n- ${CHALLENGE_TOKEN}"}
+            "environment": {"TASKS": '["one","${CHALLENGE_TOKEN}"]'}
         },
     }
     api = scoring_module.ScoringApi.__new__(scoring_module.ScoringApi)
@@ -854,43 +889,25 @@ def test_scoring_api_loads_active_challenge_configs_from_core(monkeypatch):
     assert spec["scoring_headers"]["X-API-KEY"] == "Bearer ${CHALLENGE_TOKEN}"
 
 
-def test_final_output_finalizes_commit_without_comparison():
-    finalization_module = importlib.import_module("src.api.challenge.finalization")
-    finalizer = finalization_module.FinalOutput()
-    finalizer.challenge_min_acceptable_score = 0.9
-    finalizer.comparison_min_acceptable_score = 0.7
-    commit = ScoringCommit(
-        miner_uid=0,
-        miner_hotkey="hotkey",
-        challenge_name="challenge",
-        docker_hub_id="image:latest",
-        encrypted_commit="cipher",
-        scoring_logs=[SimpleNamespace(score=0.95)],
-    )
+def test_finalize_accepts_commit_without_comparison():
+    finalization_module = importlib.import_module("src.api.scoring.finalization")
+    commit = _scoring_commit(scoring_logs=[ScoringLog(score=0.95)])
 
-    finalizer.start(commit)
+    finalization_module.finalize(_evaluation_context(commit))
 
     assert commit.accepted is True
     assert commit.score == 0.95
     assert commit.penalty is None
 
 
-def test_final_output_applies_similarity_penalty_and_rejects_commit():
-    finalization_module = importlib.import_module("src.api.challenge.finalization")
-    finalizer = finalization_module.FinalOutput()
-    finalizer.challenge_min_acceptable_score = 0.9
-    finalizer.comparison_min_acceptable_score = 0.7
-    commit = ScoringCommit(
-        miner_uid=0,
-        miner_hotkey="hotkey",
-        challenge_name="challenge",
-        docker_hub_id="image:latest",
-        encrypted_commit="cipher",
-        scoring_logs=[SimpleNamespace(score=0.95)],
+def test_finalize_applies_similarity_penalty_and_rejects_commit():
+    finalization_module = importlib.import_module("src.api.scoring.finalization")
+    commit = _scoring_commit(
+        scoring_logs=[ScoringLog(score=0.95)],
         comparison_logs={"reference": [SimpleNamespace(similarity_score=0.8)]},
     )
 
-    finalizer.start(commit)
+    finalization_module.finalize(_evaluation_context(commit))
 
     assert commit.accepted is False
     assert commit.penalty == 0.8
@@ -917,9 +934,8 @@ def test_get_neuron_uses_single_resource_request():
     )
 
 
-def test_registered_miner_uses_deregistered_at_from_neuron(monkeypatch):
-    api, scoring_module, _ = _scoring_api_for_forward(
-        monkeypatch,
+def test_registered_miner_uses_deregistered_at_from_neuron():
+    api, scoring_module = _scoring_api_for_forward(
         {"id": "result-a", "miner_id": "miner-a", "status": "PENDING"},
     )
     api.core_api.get_neuron.return_value = {

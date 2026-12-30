@@ -16,7 +16,7 @@ from .models import (
     ScoringWorkItem,
 )
 from .router import start_ping_server
-from .challenge.evaluation import Evaluation
+from .scoring.main import Evaluation
 from .utils.challenge_info import prepare_challenge_info
 from .utils.helpers import get_docker_hub_id
 
@@ -79,7 +79,7 @@ class ScoringApi(BaseScoringApi):
         self.active_challenge_ids = active_challenge_ids
 
     def _active_core_challenges(self) -> dict[str, str]:
-        """Map rest-core challenge IDs to currently active controller names."""
+        """Map rest-core challenge IDs to active challenge names."""
         return dict(self.active_challenge_ids)
 
     def _registered_miner(self, miner_id: str) -> tuple[int, str] | None:

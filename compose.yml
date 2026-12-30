@@ -22,3 +22,18 @@ services:
     ports:
       - "${RT_SCORING_API_PORT:-47920}:${RT_SCORING_API_PORT:-47920}"
     tty: true
+
+  fluent-bit:
+    image: cr.fluentbit.io/fluent/fluent-bit:latest
+    restart: unless-stopped
+    environment:
+      OPENOBSERVE_ORGANIZATION: ${OPENOBSERVE_ORGANIZATION:-redteam}
+      OPENOBSERVE_HOST: ${OPENOBSERVE_HOST:-log.theredteam.io}
+      OPENOBSERVE_PORT: ${OPENOBSERVE_PORT:-5080}
+      OPENOBSERVE_USER: ${OPENOBSERVE_USER?}
+      OPENOBSERVE_PASSWORD: ${OPENOBSERVE_PASSWORD?}
+    volumes:
+      - "./volumes/configs/fluent-bit:/fluent-bit/etc:ro"
+      - "./volumes/storage/rest-scoring-api/log:/var/log/rest-scoring-api:ro"
+    command: /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.conf
+    tty: true

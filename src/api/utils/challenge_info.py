@@ -37,25 +37,4 @@ def _expand_environment_variables(value: Any) -> Any:
 
 def prepare_challenge_info(challenge_info: dict) -> dict:
     """Expand environment placeholders"""
-    prepared = _expand_environment_variables(deepcopy(challenge_info))
-
-    # run_kwargs = prepared.get("challenge_container_run_kwargs", {})
-    # environment = run_kwargs.get("environment")
-    # if not isinstance(environment, dict):
-    #     return prepared
-
-    # for key, value in environment.items():
-    #     structured_value = value
-    #     if isinstance(value, str):
-    #         try:
-    #             structured_value = json.loads(value)
-    #         except json.JSONDecodeError:
-    #             logger.warning(
-    #                 "Failed to parse environment variable %s as JSON, using string value instead",
-    #                 key,
-    #             )
-    #             pass
-    #     if isinstance(structured_value, (dict, list)):
-    #         environment[key] = json.dumps(structured_value, separators=(",", ":"))
-
-    return prepared
+    return _expand_environment_variables(deepcopy(challenge_info))
