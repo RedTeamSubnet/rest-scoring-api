@@ -21,9 +21,7 @@ class ContainersConfig(BaseSettings):
         default="", description="X-API-Key for challenge results", repr=False
     )
 
-    model_config = SettingsConfigDict(
-        env_file=".env", env_prefix="RT_", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="RT_", extra="ignore")
 
 
 containers_config = ContainersConfig()

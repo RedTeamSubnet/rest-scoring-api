@@ -42,7 +42,7 @@ def _compare_same_score_pair(
     ctx: EvaluationContext, ref: ReferenceCommit, scoring_log: ScoringLog
 ) -> None:
     commit = ctx.miner_commit
-    result = _request_same_score(ctx, scoring_log.miner_output, ref)
+    result = _request_same_score(ctx, scoring_log.miner_output or {}, ref)
     similarity = result.get("similarity_score") if isinstance(result, dict) else None
     if similarity is None or similarity < ctx.comparison_min_acceptable_score:
         return

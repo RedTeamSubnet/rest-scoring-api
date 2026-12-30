@@ -212,8 +212,10 @@ class ScoringApi(BaseScoringApi):
         commit_id = core_commit.get("id")
         challenge_id = core_commit.get("challenge_id")
         miner_id = core_commit.get("miner_id")
-        if not all(
-            isinstance(value, str) for value in (commit_id, challenge_id, miner_id)
+        if (
+            not isinstance(commit_id, str)
+            or not isinstance(challenge_id, str)
+            or not isinstance(miner_id, str)
         ):
             return None
 
@@ -378,7 +380,9 @@ class ScoringApi(BaseScoringApi):
             queued_commits = self.core_api.list_commits(state="QUEUED")
             challenge_names = self._active_core_challenges()
             for core_commit in queued_commits:
-                challenge_name = challenge_names.get(core_commit.get("challenge_id"))
+                challenge_name = challenge_names.get(
+                    core_commit.get("challenge_id", "")
+                )
                 if challenge_name is None:
                     continue
                 # Every log line below, in any module, carries the commit ID.

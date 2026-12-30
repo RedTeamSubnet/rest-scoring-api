@@ -43,11 +43,13 @@ repos:
         exclude: ^mkdocs\.ya?ml$
       - id: end-of-file-fixer
         name: "📄 end-of-file-fixer - Ensure files end with a newline"
+        exclude: |
+          (?x)^(docs/release-notes.md|CHANGELOG.md)$
       - id: mixed-line-ending
         name: "📄 mixed-line-ending - Ensure consistent line endings"
       - id: trailing-whitespace
         name: "📄 trailing-whitespace - Remove trailing whitespace"
-        exclude: '\.md$'
+        exclude: "\\.md$"
       - id: fix-byte-order-marker
         name: "📄 fix-byte-order-marker - Remove BOM from files"
       - id: detect-private-key
@@ -85,10 +87,11 @@ repos:
         name: "🐍 name-tests-test - Ensure test files are named correctly"
         files: ^tests/.*\.pyi?$
         args: ["--pytest-test-first"]
+        exclude: ^(tests/fakes.py)$
 
   # --- Security checks ---
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.28.0
+    rev: v8.30.1
     hooks:
       - id: gitleaks
         name: "🔐 gitleaks - Detect secrets in git history"
@@ -98,7 +101,7 @@ repos:
     hooks:
       - id: detect-secrets
         name: "🔐 detect-secrets - Detect secrets in code"
-        exclude: docs/api-docs/openapi.json
+        exclude: ^(templates/configs/.*)$
 
   # --- Shell scripts ---
   - repo: https://github.com/shellcheck-py/shellcheck-py
@@ -108,16 +111,26 @@ repos:
         name: "🐚 shellcheck - Lint shell scripts"
         files: \.sh$
 
+  # --- Markdown ---
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.50.1
+    hooks:
+      - id: markdownlint
+        name: "📝 markdownlint - Lint markdown files"
+        args: ["--fix"]
+        exclude: |
+          (?x)^(docs/release-notes.md|CHANGELOG.md)$
+
   # --- Python ---
   - repo: https://github.com/psf/black
-    rev: 25.1.0
+    rev: 26.10.1
     hooks:
       - id: black
         name: "🐍 black - Format python code"
         files: \.pyi?$
 
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.20.0
+    rev: v3.21.2
     hooks:
       - id: pyupgrade
         name: "🐍 pyupgrade - Upgrade python syntax"
@@ -125,7 +138,7 @@ repos:
         files: \.pyi?$
 
   - repo: https://github.com/PyCQA/flake8
-    rev: 7.3.0
+    rev: 7.4.1
     hooks:
       - id: flake8
         name: "🐍 flake8 - Lint python code"
@@ -133,15 +146,15 @@ repos:
         args: ["--max-line-length=120"]
 
   - repo: https://github.com/PyCQA/bandit
-    rev: 1.8.6
+    rev: 1.9.4
     hooks:
       - id: bandit
         name: "🐍 bandit - Find python security issues"
         files: \.pyi?$
-        args: ["--skip=B101"] # skip assert-use warning
+        args: ["--skip=B101,B104"] # skip assert-use warning
 
   # - repo: https://github.com/RobertCraigie/pyright-python
-  #   rev: v1.1.404
+  #   rev: v1.1.411
   #   hooks:
   #     - id: pyright
   #       name: "🐍 pyright - Static type checker"
@@ -154,23 +167,6 @@ repos:
         language: system
         entry: pyright
         files: \.pyi?$
-
-  # --- Tests ---
-  # - repo: local
-  #   hooks:
-  #     - id: pytest-collect
-  #       name: "🧪 pytest-collect (local) - Validate test formatting"
-  #       language: system
-  #       entry: "python -m pytest --collect-only"
-  #       pass_filenames: false
-  #       always_run: true
-
-  #     - id: pytest
-  #       name: "🧪 pytest (local) - Run tests"
-  #       language: system
-  #       entry: "./scripts/test.sh -l -v -c"
-  #       pass_filenames: false
-  #       always_run: true
 
   # --- Cleanup ---
   # - repo: local

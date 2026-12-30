@@ -6,7 +6,7 @@ def test_prepare_challenge_info_expands_env(monkeypatch):
     monkeypatch.setenv("EMPTY_CHALLENGE_TOKEN", "")
     challenge_info = {
         "headers": {
-            "token": "Bearer ${CHALLENGE_TOKEN}",
+            "token": "Bearer ${CHALLENGE_TOKEN}",  # nosec B105
             "missing": "${MISSING_CHALLENGE_TOKEN}",
             "default": "${MISSING_CHALLENGE_TOKEN:-fallback}",
             "empty": "${EMPTY_CHALLENGE_TOKEN:-empty-fallback}",
@@ -19,7 +19,7 @@ def test_prepare_challenge_info_expands_env(monkeypatch):
     prepared = prepare_challenge_info(challenge_info)
 
     assert prepared["headers"] == {
-        "token": "Bearer loaded-secret",
+        "token": "Bearer loaded-secret",  # nosec B105
         "missing": "${MISSING_CHALLENGE_TOKEN}",
         "default": "fallback",
         "empty": "empty-fallback",

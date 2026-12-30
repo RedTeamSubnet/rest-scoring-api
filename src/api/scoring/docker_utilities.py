@@ -82,7 +82,8 @@ class EvaluationContainers:
         network = miner_container.attrs["NetworkSettings"]["Networks"].get(
             self.local_network, None
         )
-        self.ctx.miner_ip = network.get("IPAddress", None) if network else "localhost"
+        miner_ip = network.get("IPAddress", None) if network else "localhost"
+        self.ctx.miner_ip = miner_ip
 
         protocol, ssl_verify = self.ctx.check_protocol(is_challenger=False)
         docker_utils.check_container_alive(
@@ -92,7 +93,7 @@ class EvaluationContainers:
             ssl_verify=ssl_verify,
             timeout=self.ctx.challenge_info.get("docker_run_timeout", 600),
             start_time=start_time,
-            ip=self.ctx.miner_ip,
+            ip=miner_ip,
         )
 
     def cleanup(self) -> None:

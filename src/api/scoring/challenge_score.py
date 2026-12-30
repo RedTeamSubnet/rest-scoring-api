@@ -47,7 +47,8 @@ def _score_challenge(ctx: EvaluationContext, miner_output: dict) -> float:
     """POST the miner output to the challenge's /score endpoint."""
     protocol, ssl_verify = ctx.check_protocol(is_challenger=True)
     try:
-        response = requests.post(
+        # No timeout: scoring time depends on the challenge.
+        response = requests.post(  # nosec B113
             f"{protocol}://localhost:{containers_config.CHALLENGE_DOCKER_PORT}/score",
             verify=ssl_verify,
             json=miner_output,

@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 import importlib
 from types import SimpleNamespace
+from typing import Any
 
 import requests
 
@@ -23,9 +24,7 @@ from src.api.utils.helpers import get_docker_hub_id
 def test_scoring_api_port_comes_from_pydantic_config(monkeypatch):
     monkeypatch.setenv("RT_SCORING_API_PORT", "9123")
     monkeypatch.setenv("RT_SCORING_API_POLL_INTERVAL", "30")
-    config = ScoringApiMainConfig(
-        CORE_API_KEY="secret",
-    )
+    config = ScoringApiMainConfig()
 
     assert config.PORT == 9123
     assert config.POLL_INTERVAL == 30
@@ -174,7 +173,7 @@ def test_file_and_output_publisher_store_content_and_retry_by_identity():
     assert first["role"] == "submission-0"
     assert second["role"] == "submission-1"
     assert first["checksum"] != second["checksum"]
-    assert first["size_bytes"] == len("print(1)".encode())
+    assert first["size_bytes"] == len(b"print(1)")
 
     publisher.publish_output(context, {"final_score": 0.8})
     output = client.create.call_args.args[1]
@@ -483,7 +482,7 @@ def test_accepted_references_load_files_and_identifiers():
     ]
 
 
-def _scoring_commit(**kwargs):
+def _scoring_commit(**kwargs) -> Any:
     return ScoringCommit(
         miner_uid=1,
         miner_hotkey="hotkey",
@@ -494,7 +493,7 @@ def _scoring_commit(**kwargs):
     )
 
 
-def _evaluation_context(commit=None, references=None, **challenge_info):
+def _evaluation_context(commit=None, references=None, **challenge_info) -> Any:
     return EvaluationContext(
         challenge_name="challenge",
         challenge_info={
@@ -702,6 +701,7 @@ def test_challenge_score_and_results_are_published(monkeypatch):
     score_module.score(ctx)
 
     assert log.score == 0.8
+    assert log.miner_output is not None
     assert log.miner_output["scoring_results"] == {"score": 0.8}
     ctx.result_publisher.publish_output.assert_called_once_with(
         ctx.commit_context, {"score": 0.8}

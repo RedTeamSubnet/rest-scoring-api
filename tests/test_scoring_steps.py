@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 import requests
+import requests.adapters
 
 import src.api.__main__ as scoring_app
 from src.api.config import containers_config, internal_services_config
@@ -31,6 +32,7 @@ from src.api.scoring.validation import (
     store_validation_output,
     validate,
 )
+from src.api.utils.docker import is_container_alive
 
 from .fakes import FakeCoreApi, FakeHttp, FakeService
 
@@ -204,6 +206,21 @@ def test_containers_reject_image_without_digest(docker, make_ctx):
         EvaluationContainers(ctx).start_miner()
 
     docker.run_container.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (None, True),
+        (requests.ConnectionError(), False),
+        (requests.ReadTimeout(), False),
+    ],
+)
+def test_health_check_treats_no_answer_as_not_ready(services, error, expected):
+    services.challenge.reply("GET", "/health", error or {})
+
+    port = containers_config.CHALLENGE_DOCKER_PORT
+    assert is_container_alive(port=port, ip="localhost") is expected
 
 
 # MARK: 1. Submission

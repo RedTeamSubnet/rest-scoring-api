@@ -22,7 +22,7 @@ def _request_solution(ctx: EvaluationContext) -> tuple[dict | None, str]:
     error_message = ""
     try:
         protocol, ssl_verify = ctx.check_protocol(is_challenger=False)
-        response = requests.post(
+        response = requests.post(  # nosec B113 - timeout is set below
             f"{protocol}://{ctx.miner_ip}:{containers_config.MINER_DOCKER_PORT}/solve",
             timeout=ctx.challenge_info.get("challenge_solve_timeout", 60),
             verify=ssl_verify,

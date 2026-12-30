@@ -2,10 +2,11 @@
 
 import copy
 import re
-import subprocess
+import subprocess  # nosec B404
 import time
 
 import docker
+import docker.errors
 import docker.models.containers
 import docker.types
 import requests
@@ -36,8 +37,8 @@ def run_container(
         _miner_pat = _miner_docker_info.get("personal_access_token", None)
         if not _miner_username or not _miner_pat:
             raise ValueError(
-                "Miner Docker image requires authentication. \
-                    Please provide 'dockerhub_username' and 'personal_access_token'."
+                "Miner Docker image requires authentication. "
+                "Please provide 'dockerhub_username' and 'personal_access_token'."
             )
         _auth_config = {
             "username": _miner_username,
@@ -155,7 +156,8 @@ def remove_container(
         target_container.reload()
         if target_container.status != "exited":
             logger.info(f"Stopping container '{container_name}'")
-            subprocess.run(
+            # Fixed command, no shell. The name comes from the challenge config.
+            subprocess.run(  # nosec B603 B607
                 ["sudo", "docker", "stop", "-t", str(stop_timeout), container_name],
             )
     except (docker.errors.NotFound, docker.errors.APIError) as e:
@@ -237,7 +239,8 @@ def clean_docker_resources(
         if remove_images:
             used_image_ids = set()
             for container in client.containers.list(all=True):
-                used_image_ids.add(container.image.id)
+                if container.image:
+                    used_image_ids.add(container.image.id)
 
             for image in client.images.list():
                 if image.id not in used_image_ids:
@@ -315,9 +318,9 @@ def check_container_alive(
 def is_container_alive(port=10001, protocol="http", ssl_verify=None, ip=None):
     try:
         url = f"{protocol}://{ip}:{port}/health"
-        response = requests.get(url, verify=ssl_verify)
+        response = requests.get(url, timeout=10, verify=ssl_verify)
         if response.status_code == 200:
             return True
-    except requests.exceptions.ConnectionError:
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         return False
     return False

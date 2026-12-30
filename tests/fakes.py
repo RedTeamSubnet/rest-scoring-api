@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -37,7 +37,7 @@ class FakeService:
 
     def __init__(self) -> None:
         self.calls: list[Call] = []
-        self._replies: dict[tuple[str, str], Reply | Exception | Callable] = {}
+        self._replies: dict[tuple[str, str], Reply] = {}
 
     def reply(self, method: str, path: str, body: Any = None, status: int = 200):
         """Set the reply. ``body`` may be an exception to raise, or fn(call) -> body."""
@@ -123,7 +123,8 @@ class FakeCoreApi(FakeService):
                 row["commit_result"] = dict(results[0]) if results else None
         skip = int(query.get("skip", ["0"])[0])
         limit = int(query.get("limit", ["100"])[0])
-        return rows[skip : skip + limit]
+        end = skip + limit
+        return rows[skip:end]
 
 
 class FakeHttp:
@@ -137,16 +138,17 @@ class FakeHttp:
         self.services[base_url.rstrip("/")] = service
 
     def send(self, request: requests.PreparedRequest) -> requests.Response:
+        request_url = request.url or ""
         for base_url, service in self.services.items():
-            if not request.url.startswith(f"{base_url}/"):
+            if not request_url.startswith(f"{base_url}/"):
                 continue
-            url = urlsplit(request.url[len(base_url) :])
+            url = urlsplit(request_url.removeprefix(base_url))
             call = Call(
-                method=request.method,
+                method=request.method or "",
                 path=url.path,
                 query=parse_qs(url.query),
-                headers=dict(request.headers),
-                json=json.loads(request.body) if request.body else None,
+                headers={key: str(value) for key, value in request.headers.items()},
+                json=json.loads(cast(bytes, request.body)) if request.body else None,
             )
             try:
                 status, body = service.handle(call)

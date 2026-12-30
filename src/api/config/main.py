@@ -1,4 +1,4 @@
-from typing import Literal, Type, Tuple
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import (
@@ -36,12 +36,12 @@ class ScoringApiMainConfig(BaseSettings):
     @classmethod
     def settings_customise_sources(
         cls,
-        settings_cls: Type[BaseSettings],
+        settings_cls: type[BaseSettings],
         init_settings: PydanticBaseSettingsSource,
         env_settings: PydanticBaseSettingsSource,
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
-    ) -> Tuple[PydanticBaseSettingsSource, ...]:
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
         # Same precedence as the former redteam_core BaseConfig.
         return dotenv_settings, env_settings, init_settings, file_secret_settings
 

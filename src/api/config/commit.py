@@ -18,9 +18,7 @@ class CommitConfig(BaseSettings):
         description="Seconds a commit must wait before it becomes QUEUED",
     )
 
-    model_config = SettingsConfigDict(
-        env_file=".env", env_prefix="RT_", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="RT_", extra="ignore")
 
     @model_validator(mode="after")
     def _apply_testnet(self) -> Self:
