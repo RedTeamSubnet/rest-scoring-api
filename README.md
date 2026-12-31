@@ -107,6 +107,21 @@ Validators can use the centralized scoring service by:
 
 ## Development & Troubleshooting
 
+### Development Setup
+
+```bash
+pip install -r ./requirements/requirements.dev.txt
+
+# Check every commit automatically (run once per clone):
+pre-commit install
+
+# Run all checks and tests manually:
+./scripts/pre-commit.sh
+./scripts/test.sh
+```
+
+The same checks run on pull requests to `main` and `dev`, and the tests must pass before a version bump.
+
 ### Monitoring
 
 - Check the Prometheus metrics endpoint for performance monitoring
